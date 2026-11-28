@@ -1,0 +1,1329 @@
+import Employee from "../models/Employee";
+import SalaryStructure from "../models/SalaryStructure";
+import Branch from "../models/Branch";
+import Department from "../models/Department";
+import Designation from "../models/Designation";
+import Shift from "../models/Shift";
+import User from "../models/User";
+import {
+  decrementActiveEmployeeCount,
+  incrementActiveEmployeeCount,
+} from "../services/employeeCountService";
+import * as faceProfileService from "../services/faceProfileService";
+import {
+  assertEnrollmentFaceIsLive,
+  extractFaceFrame,
+} from "../services/faceVerificationService";
+import { releaseHeldPayslipsForEmployee } from "../services/payslipDeliveryService";
+import {
+  enqueueCurrentOfficePolicyEmails,
+  processPendingEmailOutbox,
+} from "../services/emailOutboxService";
+import { ensureEmployeeLoginAccount } from "../services/employeeAccountService";
+import { readPagination } from "../utils/pagination";
+import {
+  normalizeEmployeeEmail,
+  prepareEmployeePrivateData,
+} from "../services/employeeRegistrationService";
+import { lookupIfsc } from "../services/ifscLookupService";
+import {
+  employeeFieldRegex,
+  isValidEmployeeMobile,
+  isValidEmployeeName,
+  isValidPfUan,
+  normalizeEmployeeMobile,
+} from "../utils/employeeFieldValidation";
+
+const EMPLOYEE_PAGE_SIZE = 20;
+const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const isEmployeeGender = (
+  value: string,
+): value is "FEMALE" | "MALE" | "NON_BINARY" | "OTHER" =>
+  ["FEMALE", "MALE", "NON_BINARY", "OTHER"].includes(value);
+const isEmploymentType = (
+  value: string,
+): value is "FULL_TIME" | "PART_TIME" | "CONTRACT" | "INTERN" =>
+  ["FULL_TIME", "PART_TIME", "CONTRACT", "INTERN"].includes(value);
+
+const linkMatchingEmployeeAccount = async (employee, email, tenantId) => {
+  if (!email) return false;
+  const normalizedEmail = email.trim();
+  const user = await User.findOne({
+    tenantId,
+    role: "employee",
+    email: new RegExp(`^${escapeRegExp(normalizedEmail)}$`, "i"),
+  });
+  if (
+    !user ||
+    (user.employeeId && user.employeeId.toString() !== employee._id.toString())
+  )
+    return false;
+
+  if (employee.userId && employee.userId.toString() !== user._id.toString()) {
+    await User.updateOne(
+      { _id: employee.userId, tenantId, employeeId: employee._id },
+      { $unset: { employeeId: 1 } },
+    );
+  }
+  user.employeeId = employee._id;
+  employee.userId = user._id;
+  await Promise.all([user.save(), employee.save()]);
+  return true;
+};
+
+const generateEmployeeCode = async (tenantId) => {
+  const count = await Employee.countDocuments({ tenantId });
+  const nextNumber = count + 1;
+  return `EMP${String(nextNumber).padStart(3, "0")}`;
+};
+
+export const lookupEmployeeIfsc = async (req, res) => {
+  const details = await lookupIfsc(req.query.ifsc);
+  res.status(200).json({ success: true, data: details });
+};
+
+export const listEmployees = async (req, res) => {
+  const { page, offset } = readPagination({
+    page: req.query.page,
+    limit: String(EMPLOYEE_PAGE_SIZE),
+  });
+  const limit = EMPLOYEE_PAGE_SIZE;
+  const filter = { tenantId: req.user.tenantId };
+  const items = await Employee.find(filter).skip(offset).limit(limit).lean();
+  const idsFor = (field) => [
+    ...new Set(items.map((item) => String(item[field])).filter(Boolean)),
+  ];
+  const [branches, departments, designations, shifts] = await Promise.all([
+    Branch.find({
+      _id: { $in: idsFor("branchId") },
+      tenantId: req.user.tenantId,
+    })
+      .select("_id name")
+      .lean(),
+    Department.find({
+      _id: { $in: idsFor("departmentId") },
+      tenantId: req.user.tenantId,
+    })
+      .select("_id name")
+      .lean(),
+    Designation.find({
+      _id: { $in: idsFor("designationId") },
+      tenantId: req.user.tenantId,
+    })
+      .select("_id title")
+      .lean(),
+    Shift.find({ _id: { $in: idsFor("shiftId") }, tenantId: req.user.tenantId })
+      .select("_id name")
+      .lean(),
+  ]);
+  const namesById = (
+    records: Array<{ _id: unknown; name?: string; title?: string }>,
+  ) => new Map(records.map((record) => [String(record._id), record]));
+  const branchesById = namesById(branches);
+  const departmentsById = namesById(departments);
+  const designationsById = namesById(designations);
+  const shiftsById = namesById(shifts);
+  const itemsWithLabels = items.map((employee) => ({
+    ...employee,
+    branchName: branchesById.get(String(employee.branchId))?.name,
+    departmentName: departmentsById.get(String(employee.departmentId))?.name,
+    designationTitle: designationsById.get(String(employee.designationId))
+      ?.title,
+    shiftName: shiftsById.get(String(employee.shiftId))?.name,
+  }));
+  const total = await Employee.countDocuments(filter);
+  res
+    .status(200)
+    .json({
+      success: true,
+      data: {
+        items: itemsWithLabels,
+        pagination: { page, limit, total, pages: Math.ceil(total / limit) },
+      },
+    });
+};
+
+export const createEmployee = async (req, res) => {
+  const {
+    name,
+    mobile,
+    email,
+    dateOfBirth,
+    gender,
+    bloodGroup,
+    address,
+    village,
+    postOffice,
+    pinCode,
+    district,
+    state,
+    country,
+    pfUan,
+    esicNumber,
+    insuranceProvider,
+    insurancePolicyNumber,
+    profilePhoto,
+    joiningDate,
+    branchId,
+    departmentId,
+    designationId,
+    reportingManagerId,
+    shiftId,
+    employmentType,
+    attendanceMode,
+    salaryStructure,
+  } = req.body;
+  const normalizedName =
+    typeof name === "string" ? name.trim() : "";
+  const normalizedMobile = normalizeEmployeeMobile(mobile);
+  const normalizedPfUan = typeof pfUan === "string" ? pfUan.trim() : "";
+  if (
+    bloodGroup !== undefined &&
+    bloodGroup !== "" &&
+    !["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].includes(bloodGroup)
+  ) {
+    throw { statusCode: 400, message: "Select a valid blood group" };
+  }
+  if (
+    attendanceMode !== undefined &&
+    !["FACE_ONLY", "FACE_WITH_LOCATION"].includes(attendanceMode)
+  ) {
+    throw { statusCode: 400, message: "Select a valid face attendance mode" };
+  }
+  if (
+    !isValidEmployeeName(name) ||
+    !isValidEmployeeMobile(mobile) ||
+    !isValidPfUan(pfUan) ||
+    !joiningDate ||
+    !branchId ||
+    !departmentId ||
+    !designationId ||
+    !shiftId ||
+    !employmentType
+  ) {
+    throw {
+      statusCode: 400,
+      message:
+        "Enter a valid name, Indian mobile number, 12-digit PF UAN, joining date, branch, department, designation, shift, and employment type",
+    };
+  }
+  const normalizedEmail = normalizeEmployeeEmail(email);
+  const privateData = prepareEmployeePrivateData(req.body, true);
+  const bankDetails = await lookupIfsc(privateData.ifscCode);
+  if (!salaryStructure || salaryStructure.salaryType !== "MONTHLY") {
+    throw {
+      statusCode: 400,
+      message: "A monthly salary structure is required when adding an employee",
+    };
+  }
+  const salaryAmounts = {
+    basicSalary: Number(salaryStructure.basicSalary),
+    hra: Number(salaryStructure.hra ?? 0),
+    conveyance: Number(salaryStructure.conveyance ?? 0),
+    specialAllowance: Number(salaryStructure.specialAllowance ?? 0),
+    pfDeduction: Number(salaryStructure.pfDeduction ?? 0),
+    esiDeduction: Number(salaryStructure.esiDeduction ?? 0),
+    ptDeduction: Number(salaryStructure.ptDeduction ?? 0),
+  };
+  if (
+    Object.values(salaryAmounts).some(
+      (amount) => !Number.isFinite(amount) || amount < 0,
+    ) ||
+    salaryAmounts.basicSalary === 0
+  ) {
+    throw {
+      statusCode: 400,
+      message:
+        "Salary components must be non-negative and basic salary must be greater than zero",
+    };
+  }
+  const grossSalary =
+    salaryAmounts.basicSalary +
+    salaryAmounts.hra +
+    salaryAmounts.conveyance +
+    salaryAmounts.specialAllowance;
+  if (
+    salaryAmounts.pfDeduction +
+      salaryAmounts.esiDeduction +
+      salaryAmounts.ptDeduction >
+    grossSalary
+  ) {
+    throw {
+      statusCode: 400,
+      message: "Total deductions cannot exceed gross salary",
+    };
+  }
+  const [branch, department, designation, shift, reportingManager] =
+    await Promise.all([
+      Branch.findOne({
+        _id: branchId,
+        tenantId: req.user.tenantId,
+        isActive: true,
+      }).select("_id"),
+      Department.findOne({
+        _id: departmentId,
+        tenantId: req.user.tenantId,
+        isActive: true,
+      }).select("branchId"),
+      Designation.findOne({
+        _id: designationId,
+        tenantId: req.user.tenantId,
+        isActive: true,
+      }).select("departmentId"),
+      Shift.findOne({
+        _id: shiftId,
+        tenantId: req.user.tenantId,
+        isActive: true,
+      }).select("_id"),
+      reportingManagerId
+        ? Employee.findOne({
+            _id: reportingManagerId,
+            tenantId: req.user.tenantId,
+            isActive: true,
+          }).select("_id")
+        : Promise.resolve(true),
+    ]);
+  if (!branch || !department || !designation || !shift || !reportingManager) {
+    throw {
+      statusCode: 400,
+      message: "Select active employee references from your workspace",
+    };
+  }
+  if (
+    department.branchId &&
+    department.branchId.toString() !== String(branchId)
+  ) {
+    throw {
+      statusCode: 400,
+      message: "The selected department does not belong to the selected branch",
+    };
+  }
+  if (
+    designation.departmentId &&
+    designation.departmentId.toString() !== String(departmentId)
+  ) {
+    throw {
+      statusCode: 400,
+      message:
+        "The selected designation does not belong to the selected department",
+    };
+  }
+  await incrementActiveEmployeeCount(req.user.tenantId);
+  let created = null;
+  let accountLinked = false;
+  try {
+    let attempt = 0;
+    while (!created && attempt < 5) {
+      const employeeCode = await generateEmployeeCode(req.user.tenantId);
+      const employeeData = {
+        tenantId: req.user.tenantId,
+        employeeCode,
+        name: normalizedName,
+        mobile: normalizedMobile,
+        joiningDate,
+        branchId,
+        departmentId,
+        designationId,
+        shiftId,
+        employmentType,
+        attendanceMode: attendanceMode ?? "FACE_ONLY",
+        status: "ACTIVE" as const,
+        isActive: true,
+        createdBy: req.user.userId,
+        email: normalizedEmail,
+        ...privateData,
+        bankDetails,
+        ...(dateOfBirth && { dateOfBirth }),
+        ...(gender && { gender }),
+        ...(bloodGroup && { bloodGroup }),
+        ...(address && { address }),
+        ...(village && { village }),
+        ...(postOffice && { postOffice }),
+        ...(pinCode && { pinCode }),
+        ...(district && { district }),
+        ...(state && { state }),
+        ...(country && { country }),
+        pfUan: normalizedPfUan,
+        ...(esicNumber && { esicNumber }),
+        ...(insuranceProvider && { insuranceProvider }),
+        ...(insurancePolicyNumber && { insurancePolicyNumber }),
+        ...(profilePhoto && { profilePhoto }),
+        ...(reportingManagerId && { reportingManagerId }),
+      };
+      try {
+        created = await Employee.create(employeeData);
+      } catch (err) {
+        if (err.code === 11000) {
+          attempt += 1;
+          continue;
+        }
+        throw err;
+      }
+    }
+    if (!created) {
+      throw {
+        statusCode: 500,
+        message: "Failed to generate a unique employee code, please try again",
+      };
+    }
+    await SalaryStructure.create({
+      tenantId: req.user.tenantId,
+      employeeId: created._id,
+      salaryType: salaryStructure.salaryType,
+      ...salaryAmounts,
+      grossSalary,
+      isActive: true,
+      createdBy: req.user.userId,
+    });
+    accountLinked = await ensureEmployeeLoginAccount(
+      created,
+      req.user.userId,
+    );
+  } catch (salaryError) {
+    if (created) {
+      await SalaryStructure.deleteOne({
+        tenantId: req.user.tenantId,
+        employeeId: created._id,
+      });
+      await Employee.deleteOne({
+        _id: created._id,
+        tenantId: req.user.tenantId,
+      });
+    }
+    await decrementActiveEmployeeCount(req.user.tenantId);
+    throw salaryError;
+  }
+  try {
+    const queued = await enqueueCurrentOfficePolicyEmails(req.user.tenantId, [
+      created._id.toString(),
+    ]);
+    if (queued > 0) {
+      void processPendingEmailOutbox().catch((error) => {
+        console.error(
+          "Unable to start new employee office policy email delivery:",
+          error,
+        );
+      });
+    }
+  } catch (error) {
+    console.error(
+      `Unable to queue office policy email for employee ${created._id}:`,
+      error,
+    );
+  }
+  res
+    .status(201)
+    .json({
+      success: true,
+      data: {
+        ...created.toObject(),
+        accountLinked,
+      },
+    });
+};
+
+const readImportText = (row, key) => String(row[key] ?? "").trim();
+
+const getImportErrorMessage = (error: unknown) =>
+  typeof error === "object" &&
+  error !== null &&
+  "message" in error &&
+  typeof error.message === "string"
+    ? error.message
+    : "Unable to verify IFSC code";
+
+const readImportDate = (value, label, required = false) => {
+  if (value === undefined || value === null || value === "") {
+    if (required) throw new Error(`${label} is required`);
+    return undefined;
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime()))
+    throw new Error(`${label} is not a valid date`);
+  return date;
+};
+
+const readImportAmount = (row, key, label, required = false) => {
+  const value = row[key];
+  if ((value === undefined || value === null || value === "") && !required)
+    return 0;
+  const amount = Number(value);
+  if (!Number.isFinite(amount) || amount < 0)
+    throw new Error(`${label} must be a non-negative number`);
+  if (required && amount === 0)
+    throw new Error(`${label} must be greater than zero`);
+  return amount;
+};
+
+export const bulkImportEmployees = async (req, res) => {
+  const rows = req.body?.rows;
+  if (!Array.isArray(rows) || rows.length === 0) {
+    throw { statusCode: 400, message: "Upload at least one employee row" };
+  }
+  if (rows.length > 500) {
+    throw {
+      statusCode: 400,
+      message: "A maximum of 500 employee rows can be uploaded at once",
+    };
+  }
+
+  const tenantFilter = { tenantId: req.user.tenantId, isActive: true };
+  const [branches, departments, designations, shifts] = await Promise.all([
+    Branch.find(tenantFilter).lean(),
+    Department.find(tenantFilter).lean(),
+    Designation.find(tenantFilter).lean(),
+    Shift.find(tenantFilter).lean(),
+  ]);
+  const findByName = (items, name) =>
+    items.find(
+      (item) =>
+        String(item.name ?? item.title ?? "")
+          .trim()
+          .toLocaleLowerCase() === name.trim().toLocaleLowerCase(),
+    );
+
+  const ifscCodes = [
+    ...new Set(
+      rows
+        .map((row) =>
+          readImportText(row || {}, "ifscCode").trim().toUpperCase(),
+        )
+        .filter(Boolean),
+    ),
+  ];
+  const ifscLookupResults = new Map<
+    string,
+    {
+      details?: Awaited<ReturnType<typeof lookupIfsc>>;
+      message?: string;
+    }
+  >();
+  for (let offset = 0; offset < ifscCodes.length; offset += 5) {
+    const batchResults = await Promise.all(
+      ifscCodes.slice(offset, offset + 5).map(async (ifscCode) => {
+        try {
+          return [ifscCode, { details: await lookupIfsc(ifscCode) }] as const;
+        } catch (error) {
+          return [
+            ifscCode,
+            { message: getImportErrorMessage(error) },
+          ] as const;
+        }
+      }),
+    );
+    for (const [ifscCode, result] of batchResults) {
+      ifscLookupResults.set(ifscCode, result);
+    }
+  }
+
+  const results = [];
+  const createdEmployeeIds = [];
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index] || {};
+    const rowNumber = Number(row.rowNumber) || index + 2;
+    const name = readImportText(row, "name");
+    let createdEmployee = null;
+    let countIncremented = false;
+
+    try {
+      const mobileValue = readImportText(row, "mobile");
+      const mobile = normalizeEmployeeMobile(mobileValue);
+      const pfUan = readImportText(row, "pfUan");
+      const branchName = readImportText(row, "branchName");
+      const departmentName = readImportText(row, "departmentName");
+      const designationName = readImportText(row, "designationTitle");
+      const shiftName = readImportText(row, "shiftName");
+      const branch = findByName(branches, branchName);
+      if (!branch)
+        throw new Error(`Branch "${branchName || "(blank)"}" was not found`);
+      const department = departments.find(
+        (item) =>
+          String(item.name).trim().toLocaleLowerCase() ===
+            departmentName.toLocaleLowerCase() &&
+          (!item.branchId ||
+            item.branchId.toString() === branch._id.toString()),
+      );
+      if (!department)
+        throw new Error(
+          `Department "${departmentName || "(blank)"}" was not found for branch "${branchName}"`,
+        );
+      const designation = designations.find(
+        (item) =>
+          String(item.title).trim().toLocaleLowerCase() ===
+            designationName.toLocaleLowerCase() &&
+          (!item.departmentId ||
+            item.departmentId.toString() === department._id.toString()),
+      );
+      if (!designation)
+        throw new Error(
+          `Designation "${designationName || "(blank)"}" was not found for department "${departmentName}"`,
+        );
+      const shift = findByName(shifts, shiftName);
+      if (!shift)
+        throw new Error(`Shift "${shiftName || "(blank)"}" was not found`);
+      if (!isValidEmployeeName(name)) {
+        throw new Error("Enter a valid employee name");
+      }
+      if (!isValidEmployeeMobile(mobileValue)) {
+        throw new Error("Enter a valid Indian mobile number");
+      }
+      if (!isValidPfUan(pfUan)) {
+        throw new Error("PF UAN must contain exactly 12 digits");
+      }
+
+      const joiningDate = readImportDate(row.joiningDate, "Joining date", true);
+      const dateOfBirth = readImportDate(row.dateOfBirth, "Date of birth");
+      const pinCode = readImportText(row, "pinCode");
+      if (pinCode && !employeeFieldRegex.pinCode.test(pinCode)) {
+        throw new Error("PIN code must contain exactly six digits");
+      }
+      const genderValue = readImportText(row, "gender")
+        .toUpperCase()
+        .replace(/[\s-]/g, "_");
+      let gender: "FEMALE" | "MALE" | "NON_BINARY" | "OTHER" | undefined;
+      if (genderValue) {
+        if (!isEmployeeGender(genderValue)) {
+          throw new Error(`Gender "${genderValue}" is not supported`);
+        }
+        gender = genderValue;
+      }
+      const employmentType = (
+        readImportText(row, "employmentType") || "FULL_TIME"
+      )
+        .toUpperCase()
+        .replace(/[ -]/g, "_");
+      if (!isEmploymentType(employmentType)) {
+        throw new Error(`Employment type "${employmentType}" is not supported`);
+      }
+      const email = normalizeEmployeeEmail(readImportText(row, "email"));
+      const privateData = prepareEmployeePrivateData(
+        {
+          aadhaarNumber: readImportText(row, "aadhaarNumber"),
+          panNumber: readImportText(row, "panNumber"),
+          voterId: readImportText(row, "voterId"),
+          bankAccountNumber: readImportText(row, "bankAccountNumber"),
+          ifscCode: readImportText(row, "ifscCode"),
+          education: {
+            secondary: {
+              institution: readImportText(row, "secondaryInstitution"),
+              boardOrUniversity: readImportText(row, "secondaryBoardOrUniversity"),
+              passingYear: readImportText(row, "secondaryPassingYear"),
+              marksOrGrade: readImportText(row, "secondaryMarksOrGrade"),
+            },
+            higherSecondary: {
+              institution: readImportText(row, "higherSecondaryInstitution"),
+              boardOrUniversity: readImportText(
+                row,
+                "higherSecondaryBoardOrUniversity",
+              ),
+              passingYear: readImportText(row, "higherSecondaryPassingYear"),
+              marksOrGrade: readImportText(row, "higherSecondaryMarksOrGrade"),
+            },
+            graduation: {
+              institution: readImportText(row, "graduationInstitution"),
+              boardOrUniversity: readImportText(
+                row,
+                "graduationBoardOrUniversity",
+              ),
+              passingYear: readImportText(row, "graduationPassingYear"),
+              marksOrGrade: readImportText(row, "graduationMarksOrGrade"),
+            },
+            masters: {
+              institution: readImportText(row, "mastersInstitution"),
+              boardOrUniversity: readImportText(row, "mastersBoardOrUniversity"),
+              passingYear: readImportText(row, "mastersPassingYear"),
+              marksOrGrade: readImportText(row, "mastersMarksOrGrade"),
+            },
+          },
+        },
+        true,
+      );
+      const ifscLookup = ifscLookupResults.get(privateData.ifscCode ?? "");
+      if (!ifscLookup?.details) {
+        throw new Error(ifscLookup?.message ?? "IFSC code is required");
+      }
+      const bankDetails = ifscLookup.details;
+      const salaryType = (
+        readImportText(row, "salaryType") || "MONTHLY"
+      ).toUpperCase();
+      if (salaryType !== "MONTHLY")
+        throw new Error("Only MONTHLY salary type is supported in this import");
+
+      const salaryAmounts = {
+        basicSalary: readImportAmount(row, "basicSalary", "Basic salary", true),
+        hra: readImportAmount(row, "hra", "HRA"),
+        conveyance: readImportAmount(row, "conveyance", "Conveyance"),
+        specialAllowance: readImportAmount(
+          row,
+          "specialAllowance",
+          "Special allowance",
+        ),
+        pfDeduction: readImportAmount(row, "pfDeduction", "PF deduction"),
+        esiDeduction: readImportAmount(row, "esiDeduction", "ESI deduction"),
+        ptDeduction: readImportAmount(row, "ptDeduction", "Professional tax"),
+      };
+      const grossSalary =
+        salaryAmounts.basicSalary +
+        salaryAmounts.hra +
+        salaryAmounts.conveyance +
+        salaryAmounts.specialAllowance;
+      if (
+        salaryAmounts.pfDeduction +
+          salaryAmounts.esiDeduction +
+          salaryAmounts.ptDeduction >
+        grossSalary
+      ) {
+        throw new Error("Total deductions cannot exceed gross salary");
+      }
+
+      await incrementActiveEmployeeCount(req.user.tenantId);
+      countIncremented = true;
+      const employeeCode = await generateEmployeeCode(req.user.tenantId);
+      createdEmployee = await Employee.create({
+        tenantId: req.user.tenantId,
+        employeeCode,
+        name,
+        mobile,
+        joiningDate,
+        email,
+        ...privateData,
+        bankDetails,
+        branchId: branch._id,
+        departmentId: department._id,
+        designationId: designation._id,
+        shiftId: shift._id,
+        employmentType,
+        status: "ACTIVE",
+        isActive: true,
+        createdBy: req.user.userId,
+        ...(dateOfBirth && { dateOfBirth }),
+        ...(gender && { gender }),
+        ...(readImportText(row, "address") && {
+          address: readImportText(row, "address"),
+        }),
+        ...(readImportText(row, "village") && {
+          village: readImportText(row, "village"),
+        }),
+        ...(readImportText(row, "postOffice") && {
+          postOffice: readImportText(row, "postOffice"),
+        }),
+        ...(pinCode && { pinCode }),
+        ...(readImportText(row, "district") && {
+          district: readImportText(row, "district"),
+        }),
+        ...(readImportText(row, "state") && {
+          state: readImportText(row, "state"),
+        }),
+        ...(readImportText(row, "country") && {
+          country: readImportText(row, "country"),
+        }),
+        pfUan,
+        ...(readImportText(row, "esicNumber") && {
+          esicNumber: readImportText(row, "esicNumber"),
+        }),
+        ...(readImportText(row, "insuranceProvider") && {
+          insuranceProvider: readImportText(row, "insuranceProvider"),
+        }),
+        ...(readImportText(row, "insurancePolicyNumber") && {
+          insurancePolicyNumber: readImportText(row, "insurancePolicyNumber"),
+        }),
+      });
+      await SalaryStructure.create({
+        tenantId: req.user.tenantId,
+        employeeId: createdEmployee._id,
+        salaryType,
+        ...salaryAmounts,
+        grossSalary,
+        isActive: true,
+        createdBy: req.user.userId,
+      });
+      const accountLinked = await ensureEmployeeLoginAccount(
+        createdEmployee,
+        req.user.userId,
+      );
+      countIncremented = false;
+      createdEmployeeIds.push(createdEmployee._id.toString());
+      results.push({
+        rowNumber,
+        name,
+        status: "created",
+        employeeCode,
+        accountLinked,
+      });
+    } catch (error) {
+      if (createdEmployee) {
+        await User.updateMany(
+          { tenantId: req.user.tenantId, employeeId: createdEmployee._id },
+          { $unset: { employeeId: 1 } },
+        );
+        await SalaryStructure.deleteOne({
+          tenantId: req.user.tenantId,
+          employeeId: createdEmployee._id,
+        });
+        await Employee.deleteOne({
+          _id: createdEmployee._id,
+          tenantId: req.user.tenantId,
+        });
+      }
+      if (countIncremented)
+        await decrementActiveEmployeeCount(req.user.tenantId);
+      results.push({
+        rowNumber,
+        name,
+        status: "failed",
+        message: error.message || "Unable to import this row",
+      });
+    }
+  }
+
+  try {
+    const queued = await enqueueCurrentOfficePolicyEmails(
+      req.user.tenantId,
+      createdEmployeeIds,
+    );
+    if (queued > 0) {
+      void processPendingEmailOutbox().catch((error) => {
+        console.error(
+          "Unable to start imported employee office policy email delivery:",
+          error,
+        );
+      });
+    }
+  } catch (error) {
+    console.error(
+      "Unable to queue office policy emails for imported employees:",
+      error,
+    );
+  }
+
+  const created = results.filter(
+    (result) => result.status === "created",
+  ).length;
+  res.status(200).json({
+    success: true,
+    data: { created, failed: results.length - created, results },
+  });
+};
+
+export const getEmployee = async (req, res) => {
+  if (req.user.role === "employee" && req.user.employeeId !== req.params.id) {
+    throw {
+      statusCode: 403,
+      message: "You can only access your own employee profile",
+    };
+  }
+  const employee = await Employee.findOne({
+    _id: req.params.id,
+    tenantId: req.user.tenantId,
+  });
+  if (!employee) {
+    throw { statusCode: 404, message: "Employee not found" };
+  }
+  res.status(200).json({ success: true, data: employee });
+};
+
+export const getEmployeeProfilePhoto = async (req, res) => {
+  if (req.user.role === "employee" && req.user.employeeId !== req.params.id) {
+    throw {
+      statusCode: 403,
+      message: "You can only access your own employee profile photo",
+    };
+  }
+  const employee = await Employee.findOne({
+    _id: req.params.id,
+    tenantId: req.user.tenantId,
+  }).select("profilePhoto");
+  if (!employee) {
+    throw { statusCode: 404, message: "Employee not found" };
+  }
+  res.status(200).json({
+    success: true,
+    data: { profilePhoto: employee.profilePhoto ?? null },
+  });
+};
+
+export const getEmployeeFaceProfile = async (req, res) => {
+  if (req.user.role === "employee" && req.user.employeeId !== req.params.id) {
+    throw {
+      statusCode: 403,
+      message: "You can only access your own face profile status",
+    };
+  }
+  const employee = await Employee.findOne({
+    _id: req.params.id,
+    tenantId: req.user.tenantId,
+  }).select("_id");
+  if (!employee) throw { statusCode: 404, message: "Employee not found" };
+  const profile = await faceProfileService.getFaceProfileMetadata(
+    req.user.tenantId,
+    employee._id.toString(),
+  );
+  res.set("Cache-Control", "private, no-store");
+  res.status(200).json({ success: true, data: profile });
+};
+
+export const saveEmployeeFaceProfile = async (req, res) => {
+  if (req.body?.consent !== true && req.body?.consent !== "true") {
+    throw {
+      statusCode: 400,
+      message: "Confirm that the employee has consented to face verification",
+    };
+  }
+  const image = req.file;
+  const imageBytes = image?.buffer;
+  const validImage =
+    image?.mimetype === "image/jpeg"
+      ? imageBytes?.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))
+      : image?.mimetype === "image/png"
+        ? imageBytes
+            ?.subarray(0, 8)
+            .equals(
+              Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+            )
+        : image?.mimetype === "image/webp"
+          ? imageBytes?.toString("ascii", 0, 4) === "RIFF" &&
+            imageBytes?.toString("ascii", 8, 12) === "WEBP"
+          : false;
+  if (!image || !imageBytes || imageBytes.length < 12 || !validImage) {
+    throw {
+      statusCode: 400,
+      message: "A valid JPEG, PNG, or WebP face enrollment image is required",
+    };
+  }
+  const employee = await Employee.findOne({
+    _id: req.params.id,
+    tenantId: req.user.tenantId,
+    isActive: true,
+  });
+  if (!employee) throw { statusCode: 404, message: "Employee not found" };
+  const faceFrame = await extractFaceFrame(imageBytes);
+  assertEnrollmentFaceIsLive(faceFrame);
+  const profile = await faceProfileService.saveFaceProfile(
+    req.user.tenantId,
+    employee._id.toString(),
+    faceFrame.embedding,
+    { buffer: imageBytes, mimeType: image.mimetype },
+  );
+  await Employee.collection.updateOne(
+    { _id: employee._id },
+    {
+      $unset: {
+        facePhotoData: 1,
+        facePhotoMimeType: 1,
+        facePhotoConsentAt: 1,
+        hasFacePhoto: 1,
+      },
+    },
+  );
+  await Employee.updateOne(
+    { _id: employee._id },
+    { $set: { updatedBy: req.user.userId } },
+  );
+  res
+    .status(200)
+    .json({ success: true, data: { employeeId: employee._id, ...profile } });
+};
+
+export const deleteEmployeeFaceProfile = async (req, res) => {
+  const employee = await Employee.findOne({
+    _id: req.params.id,
+    tenantId: req.user.tenantId,
+  });
+  if (!employee) throw { statusCode: 404, message: "Employee not found" };
+  await faceProfileService.deleteFaceProfile(
+    req.user.tenantId,
+    employee._id.toString(),
+  );
+  await Employee.collection.updateOne(
+    { _id: employee._id },
+    {
+      $unset: {
+        facePhotoData: 1,
+        facePhotoMimeType: 1,
+        facePhotoConsentAt: 1,
+        hasFacePhoto: 1,
+      },
+    },
+  );
+  await Employee.updateOne(
+    { _id: employee._id },
+    { $set: { updatedBy: req.user.userId } },
+  );
+  res
+    .status(200)
+    .json({
+      success: true,
+      data: { employeeId: employee._id, hasFaceProfile: false },
+    });
+};
+
+export const updateEmployee = async (req, res) => {
+  const {
+    name,
+    mobile,
+    email,
+    dateOfBirth,
+    gender,
+    bloodGroup,
+    address,
+    village,
+    postOffice,
+    pinCode,
+    district,
+    state,
+    country,
+    pfUan,
+    esicNumber,
+    insuranceProvider,
+    insurancePolicyNumber,
+    profilePhoto,
+    joiningDate,
+    branchId,
+    departmentId,
+    designationId,
+    reportingManagerId,
+    shiftId,
+    employmentType,
+    attendanceMode,
+  } = req.body;
+  const normalizedEmail =
+    email === undefined ? undefined : normalizeEmployeeEmail(email);
+  const normalizedName =
+    name === undefined ? undefined : typeof name === "string" ? name.trim() : "";
+  const normalizedMobile =
+    mobile === undefined ? undefined : normalizeEmployeeMobile(mobile);
+  const normalizedPfUan =
+    pfUan === undefined ? undefined : typeof pfUan === "string" ? pfUan.trim() : "";
+  const optionalFields = [
+    "dateOfBirth",
+    "gender",
+    "bloodGroup",
+    "address",
+    "village",
+    "postOffice",
+    "pinCode",
+    "district",
+    "state",
+    "country",
+    "esicNumber",
+    "insuranceProvider",
+    "insurancePolicyNumber",
+    "profilePhoto",
+  ];
+  const requiredFields = [
+    "name",
+    "mobile",
+    "email",
+    "pfUan",
+    "joiningDate",
+    "employmentType",
+  ];
+  for (const [field, value] of Object.entries(req.body)) {
+    if (value === undefined) continue;
+    if (field === "education") continue;
+    if (typeof value !== "string" && value !== null) {
+      throw { statusCode: 400, message: `${field} must be a text value` };
+    }
+    if (
+      requiredFields.includes(field) &&
+      (typeof value !== "string" || value.trim() === "")
+    ) {
+      throw { statusCode: 400, message: `${field} is required` };
+    }
+  }
+  if (name !== undefined && !isValidEmployeeName(normalizedName)) {
+    throw { statusCode: 400, message: "Enter a valid employee name" };
+  }
+  if (mobile !== undefined && !isValidEmployeeMobile(mobile)) {
+    throw { statusCode: 400, message: "Enter a valid Indian mobile number" };
+  }
+  if (pfUan !== undefined && !isValidPfUan(normalizedPfUan)) {
+    throw { statusCode: 400, message: "PF UAN must contain exactly 12 digits" };
+  }
+  if (
+    attendanceMode !== undefined &&
+    !["FACE_ONLY", "FACE_WITH_LOCATION"].includes(attendanceMode)
+  ) {
+    throw { statusCode: 400, message: "Select a valid face attendance mode" };
+  }
+  if (
+    bloodGroup !== undefined &&
+    bloodGroup !== null &&
+    bloodGroup !== "" &&
+    !["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].includes(bloodGroup)
+  ) {
+    throw { statusCode: 400, message: "Select a valid blood group" };
+  }
+  const currentEmployee = await Employee.findOne({
+    _id: req.params.id,
+    tenantId: req.user.tenantId,
+  }).select(
+    "branchId departmentId designationId reportingManagerId shiftId ifscCode",
+  );
+  if (!currentEmployee) {
+    throw { statusCode: 404, message: "Employee not found" };
+  }
+  const privateData = prepareEmployeePrivateData(req.body, false);
+  const bankDetails =
+    privateData.ifscCode &&
+    privateData.ifscCode !== currentEmployee.ifscCode?.toUpperCase()
+    ? await lookupIfsc(privateData.ifscCode)
+    : undefined;
+  const hasReferenceChanges = [
+    branchId,
+    departmentId,
+    designationId,
+    reportingManagerId,
+    shiftId,
+  ].some((value) => value !== undefined);
+  if (hasReferenceChanges) {
+    if (
+      [branchId, departmentId, designationId, shiftId].some(
+        (value) => value === "",
+      )
+    ) {
+      throw {
+        statusCode: 400,
+        message:
+          "Branch, department, designation, and shift must be selected by ID",
+      };
+    }
+    const nextBranchId = branchId ?? currentEmployee.branchId;
+    const nextDepartmentId = departmentId ?? currentEmployee.departmentId;
+    const nextDesignationId = designationId ?? currentEmployee.designationId;
+    const nextShiftId = shiftId ?? currentEmployee.shiftId;
+    const nextReportingManagerId =
+      reportingManagerId === "" || reportingManagerId === null
+        ? undefined
+        : (reportingManagerId ?? currentEmployee.reportingManagerId);
+    if (
+      nextReportingManagerId &&
+      nextReportingManagerId.toString() === req.params.id
+    ) {
+      throw {
+        statusCode: 400,
+        message: "An employee cannot report to themselves",
+      };
+    }
+    const [branch, department, designation, shift, reportingManager] =
+      await Promise.all([
+        Branch.findOne({
+          _id: nextBranchId,
+          tenantId: req.user.tenantId,
+          isActive: true,
+        }).select("_id"),
+        Department.findOne({
+          _id: nextDepartmentId,
+          tenantId: req.user.tenantId,
+          isActive: true,
+        }).select("branchId"),
+        Designation.findOne({
+          _id: nextDesignationId,
+          tenantId: req.user.tenantId,
+          isActive: true,
+        }).select("departmentId"),
+        Shift.findOne({
+          _id: nextShiftId,
+          tenantId: req.user.tenantId,
+          isActive: true,
+        }).select("_id"),
+        nextReportingManagerId
+          ? Employee.findOne({
+              _id: nextReportingManagerId,
+              tenantId: req.user.tenantId,
+              isActive: true,
+            }).select("_id")
+          : Promise.resolve(true),
+      ]);
+    if (!branch || !department || !designation || !shift || !reportingManager) {
+      throw {
+        statusCode: 400,
+        message: "Select active employee references from your workspace",
+      };
+    }
+    if (
+      department.branchId &&
+      department.branchId.toString() !== nextBranchId.toString()
+    ) {
+      throw {
+        statusCode: 400,
+        message:
+          "The selected department does not belong to the selected branch",
+      };
+    }
+    if (
+      designation.departmentId &&
+      designation.departmentId.toString() !== nextDepartmentId.toString()
+    ) {
+      throw {
+        statusCode: 400,
+        message:
+          "The selected designation does not belong to the selected department",
+      };
+    }
+  }
+  const updates = {
+    ...(normalizedName !== undefined && { name: normalizedName }),
+    ...(normalizedMobile !== undefined && { mobile: normalizedMobile }),
+    ...(normalizedEmail && { email: normalizedEmail }),
+    ...privateData,
+    ...(bankDetails && { bankDetails }),
+    ...(dateOfBirth && { dateOfBirth }),
+    ...(gender && { gender }),
+    ...(bloodGroup && { bloodGroup }),
+    ...(address && { address }),
+    ...(village && { village }),
+    ...(postOffice && { postOffice }),
+    ...(pinCode && { pinCode }),
+    ...(district && { district }),
+    ...(state && { state }),
+    ...(country && { country }),
+    ...(normalizedPfUan && { pfUan: normalizedPfUan }),
+    ...(esicNumber && { esicNumber }),
+    ...(insuranceProvider && { insuranceProvider }),
+    ...(insurancePolicyNumber && { insurancePolicyNumber }),
+    ...(profilePhoto && { profilePhoto }),
+    ...(joiningDate !== undefined && { joiningDate }),
+    ...(branchId && { branchId }),
+    ...(departmentId && { departmentId }),
+    ...(designationId && { designationId }),
+    ...(reportingManagerId && { reportingManagerId }),
+    ...(shiftId && { shiftId }),
+    ...(employmentType !== undefined && { employmentType }),
+    ...(attendanceMode !== undefined && { attendanceMode }),
+    updatedBy: req.user.userId,
+  };
+  const unset = Object.fromEntries(
+    optionalFields
+      .filter(
+        (field) =>
+          req.body[field] === null ||
+          (typeof req.body[field] === "string" &&
+            req.body[field].trim() === ""),
+      )
+      .map((field) => [field, 1]),
+  );
+  if (reportingManagerId === "" || reportingManagerId === null)
+    unset.reportingManagerId = 1;
+  const employee = await Employee.findOneAndUpdate(
+    { _id: req.params.id, tenantId: req.user.tenantId },
+    { $set: updates, ...(Object.keys(unset).length > 0 && { $unset: unset }) },
+    { new: true, runValidators: true },
+  );
+  if (!employee) {
+    throw { statusCode: 404, message: "Employee not found" };
+  }
+  const accountLinked = await linkMatchingEmployeeAccount(
+    employee,
+    normalizedEmail,
+    req.user.tenantId,
+  ).catch(() => false);
+  const payslipDelivery = dateOfBirth
+    ? await releaseHeldPayslipsForEmployee(req.user.tenantId, employee._id)
+    : undefined;
+  res
+    .status(200)
+    .json({
+      success: true,
+      data: {
+        ...employee.toObject(),
+        accountLinked,
+        ...(payslipDelivery && { payslipDelivery }),
+      },
+    });
+};
+
+export const deleteEmployee = async (req, res) => {
+  const previous = await Employee.findOne({
+    _id: req.params.id,
+    tenantId: req.user.tenantId,
+  });
+  if (!previous) throw { statusCode: 404, message: "Employee not found" };
+  const employee = await Employee.findOneAndUpdate(
+    { _id: req.params.id, tenantId: req.user.tenantId, isActive: true },
+    { $set: { isActive: false, status: "INACTIVE" } },
+    { new: true, runValidators: true },
+  );
+  if (previous.isActive && employee)
+    await decrementActiveEmployeeCount(req.user.tenantId);
+  if (!employee) {
+    return res
+      .status(200)
+      .json({ success: true, message: "Employee was already inactive" });
+  }
+  res
+    .status(200)
+    .json({ success: true, message: "Employee deleted successfully" });
+};
+
+export const updateEmployeeStatus = async (req, res) => {
+  const { status } = req.body;
+  const validStatuses = ["ACTIVE", "INACTIVE", "TERMINATED"];
+  if (!status || !validStatuses.includes(status)) {
+    throw {
+      statusCode: 400,
+      message: "Status must be one of ACTIVE, INACTIVE, TERMINATED",
+    };
+  }
+  const existing = await Employee.findOne({
+    _id: req.params.id,
+    tenantId: req.user.tenantId,
+  });
+  if (!existing) throw { statusCode: 404, message: "Employee not found" };
+  const willBeActive = status === "ACTIVE";
+  const needsCountIncrement = willBeActive && !existing.isActive;
+  if (needsCountIncrement)
+    await incrementActiveEmployeeCount(req.user.tenantId);
+  let countIncremented = needsCountIncrement;
+  let employee;
+  try {
+    employee = await Employee.findOneAndUpdate(
+      {
+        _id: req.params.id,
+        tenantId: req.user.tenantId,
+        isActive: existing.isActive,
+      },
+      {
+        $set: { status, isActive: willBeActive, updatedBy: req.user.userId },
+        ...(needsCountIncrement && {
+          $inc: { policyDeliveryGeneration: 1 },
+        }),
+      },
+      { new: true, runValidators: true },
+    );
+    if (!employee) {
+      throw {
+        statusCode: 409,
+        message: "Employee status changed. Refresh and try again.",
+      };
+    }
+    countIncremented = false;
+    if (existing.isActive && !willBeActive)
+      await decrementActiveEmployeeCount(req.user.tenantId);
+  } catch (error) {
+    if (countIncremented)
+      await decrementActiveEmployeeCount(req.user.tenantId);
+    throw error;
+  }
+  if (!existing.isActive && willBeActive) {
+    try {
+      const queued = await enqueueCurrentOfficePolicyEmails(req.user.tenantId, [
+        employee._id.toString(),
+      ]);
+      if (queued > 0) {
+        void processPendingEmailOutbox().catch((deliveryError) => {
+          console.error(
+            "Unable to start reactivated employee office policy email delivery:",
+            deliveryError,
+          );
+        });
+      }
+    } catch (queueError) {
+      console.error(
+        `Unable to queue office policy email for employee ${employee._id}:`,
+        queueError,
+      );
+    }
+  }
+  res.status(200).json({ success: true, data: employee });
+};

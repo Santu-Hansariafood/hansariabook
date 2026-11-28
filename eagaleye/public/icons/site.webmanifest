@@ -1,0 +1,22 @@
+{
+  "name": "Hansaria Book",
+  "short_name": "Hansaria Book",
+  "description": "Employee attendance, shift, and leave management.",
+  "start_url": "/login",
+  "scope": "/",
+  "icons": [
+    {
+      "src": "/android-chrome-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/android-chrome-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ],
+  "theme_color": "#183752",
+  "background_color": "#f3f7fa",
+  "display": "standalone"
+}

@@ -1,0 +1,224 @@
+{
+  "privacy-policy": {
+    "title": "Privacy Policy",
+    "summary": "How Hansaria Book and the employer using it handle personal information.",
+    "effectiveDate": "[Add effective date]",
+    "sections": [
+      {
+        "heading": "Who is responsible",
+        "paragraphs": [
+          "Hansaria Book is an employee attendance and workforce management service. The legal entity that operates the service has not yet been confirmed. Replace the organization and contact placeholders on this page before publication.",
+          "Where an employer provides the service to its workforce, that employer generally decides why employee information is collected and is responsible for responding to employee requests. Hansaria Book processes information to provide and secure the service, subject to the applicable agreement and law."
+        ]
+      },
+      {
+        "heading": "Information we handle",
+        "bullets": [
+          "Account and employment information, such as name, contact details, employee identifiers, department, role, and employment records entered by the employer.",
+          "Attendance information, including punch times, attendance status, leave and shift records, and related administrative history.",
+          "Face-attendance information, such as images captured for an attendance check and information needed to verify a check. Face verification is used only when enabled for the organization and configured for the employee.",
+          "Location information associated with an attendance event when location features are enabled and the required permission or consent has been provided.",
+          "Profile photographs and documents uploaded by an employee or employer, and technical information such as device, browser, and security logs needed to operate the service."
+        ]
+      },
+      {
+        "heading": "How information is used",
+        "bullets": [
+          "To authenticate users and provide attendance, workforce, leave, payroll-document, and administrative features enabled by the employer.",
+          "To verify attendance events, maintain audit records, prevent misuse, troubleshoot errors, and protect the service.",
+          "To respond to support requests and meet contractual, employment, accounting, or other legal obligations.",
+          "Information is not used for unrelated purposes unless the employer instructs us or applicable law permits or requires it."
+        ]
+      },
+      {
+        "heading": "Sharing and service providers",
+        "paragraphs": [
+          "Information may be accessible to authorized personnel within the employer's organization and to Hansaria Book personnel who need it to operate, secure, or support the service. It may also be processed by hosting, storage, authentication, and other service providers engaged to deliver the service.",
+          "We do not make employee attendance information public. Information may be disclosed where required by law, to protect users or the service, or as otherwise permitted by the employer's agreement and applicable law."
+        ]
+      },
+      {
+        "heading": "Storage and retention",
+        "paragraphs": [
+          "Attendance face images are stored in private storage. The application is configured to remove these images after 90 days through a scheduled cleanup. Access links, when issued, are temporary and restricted to authorized users.",
+          "Other employee, attendance, and employment records are retained according to the employer's instructions, its retention schedule, and legal requirements. Removing an account does not necessarily remove records that must be kept for employment, safety, accounting, dispute, or legal purposes.",
+          "Deleted information may remain in protected backups for a limited period before those backups are rotated or removed."
+        ]
+      },
+      {
+        "heading": "Security and your choices",
+        "paragraphs": [
+          "Reasonable technical and organizational safeguards are used to protect information. No internet service or storage system can be guaranteed completely secure.",
+          "For access, correction, consent withdrawal, or deletion requests, contact your employer's HR or privacy administrator first. You may also contact the service operator using the details below. Requests may need to be verified and may be limited where retention is required by law or by the employer's obligations."
+        ]
+      },
+      {
+        "heading": "Children and policy changes",
+        "paragraphs": [
+          "Hansaria Book is intended for workplace use and is not designed for children.",
+          "This policy may be updated when the service or applicable requirements change. The effective date above should be updated whenever a revised version is published."
+        ]
+      },
+      {
+        "heading": "Contact and governing jurisdiction",
+        "paragraphs": [
+          "Operator: Hansaria Book (legal entity to be confirmed). Privacy contact: [Add privacy contact email]. Governing jurisdiction: India (please confirm before publication).",
+          "This policy is a general draft and should be reviewed and completed by the organization responsible for the service before it is relied on."
+        ]
+      }
+    ]
+  },
+  "terms-and-conditions": {
+    "title": "Terms and Conditions",
+    "summary": "Terms for authorized use of Hansaria Book.",
+    "effectiveDate": "[Add effective date]",
+    "sections": [
+      {
+        "heading": "Agreement and service",
+        "paragraphs": [
+          "These terms apply to access to and use of Hansaria Book, an employee attendance and workforce management service. By using an account, you agree to these terms and any applicable agreement between the organization that provides your account and the service operator.",
+          "The legal entity operating Hansaria Book and the governing jurisdiction must be confirmed before publication. If your employer provides your account, your employer may also set workplace policies and instructions for using the service."
+        ]
+      },
+      {
+        "heading": "Accounts and authorized use",
+        "bullets": [
+          "Use the service only with an account issued or approved for you and only for legitimate work-related purposes.",
+          "Keep login credentials confidential, use accurate information, and promptly report suspected unauthorized access.",
+          "Do not access another person's records without authorization, interfere with service operation, introduce malicious code, or attempt to bypass access controls.",
+          "Administrators are responsible for assigning appropriate access and managing employee accounts for their organization."
+        ]
+      },
+      {
+        "heading": "Attendance and device permissions",
+        "paragraphs": [
+          "Attendance features may use camera or location permissions when enabled by the organization. You are responsible for reviewing the applicable workplace instructions and granting device permissions only as needed for the feature you choose to use.",
+          "The service supports recordkeeping but does not replace an employer's responsibility to review, correct, and administer employment and attendance records."
+        ]
+      },
+      {
+        "heading": "Acceptable use and content",
+        "paragraphs": [
+          "You must not misuse the service, upload unlawful or harmful content, submit information you are not authorized to provide, or use the service in a way that violates another person's rights or applicable law.",
+          "Your organization retains responsibility for the employee information and documents it submits. You must have the authority and required notices or permissions to submit information through the service."
+        ]
+      },
+      {
+        "heading": "Availability and third-party services",
+        "paragraphs": [
+          "The service may be updated, temporarily unavailable, or changed to maintain security and functionality. Some features depend on internet access, device capabilities, or third-party providers.",
+          "To the extent permitted by applicable law, the service is provided without a promise that it will be uninterrupted or error-free. Nothing in these terms limits rights or remedies that cannot legally be excluded."
+        ]
+      },
+      {
+        "heading": "Suspension, termination, and changes",
+        "paragraphs": [
+          "Access may be suspended or ended when an account is no longer authorized, these terms are materially breached, or suspension is reasonably necessary for security, legal compliance, or service integrity.",
+          "The organization providing your account may manage or disable it when your employment or authorization ends. Changes to these terms will be published on this page with an updated effective date."
+        ]
+      },
+      {
+        "heading": "Contact and governing law",
+        "paragraphs": [
+          "For questions, contact your organization's administrator or [Add service contact email]. Governing jurisdiction: India (please confirm before publication).",
+          "These terms are a general draft, not legal advice. The responsible legal entity should complete and review them before publication."
+        ]
+      }
+    ]
+  },
+  "data-deletion-policy": {
+    "title": "Data Deletion Policy",
+    "summary": "How to request deletion and what happens to workplace records.",
+    "effectiveDate": "[Add effective date]",
+    "sections": [
+      {
+        "heading": "How to submit a request",
+        "paragraphs": [
+          "Employees should submit a data deletion request to their employer's HR or privacy administrator, who manages the employee account and employment records. Include the account email or employee identifier and describe the information or account concerned; do not send passwords or identity documents unless the administrator requests them through a secure channel.",
+          "Requests may also be sent to [Add privacy contact email]. The service operator may refer requests to the employer where the employer controls the relevant employee records."
+        ]
+      },
+      {
+        "heading": "Verification and review",
+        "paragraphs": [
+          "The requester’s identity and authority may be verified before action is taken. The employer and service operator will review the request under applicable privacy, employment, accounting, and other legal requirements.",
+          "A request may be limited or declined where information must be retained for a legal obligation, a legitimate employment or safety record, a dispute, security, or the establishment or defense of legal claims. Where appropriate, the requester will be informed of the outcome."
+        ]
+      },
+      {
+        "heading": "Deletion and retention",
+        "bullets": [
+          "When approved, the relevant account or information will be deleted, de-identified, or access-restricted as appropriate and as permitted by law.",
+          "Attendance face images are configured for automatic cleanup after 90 days. This scheduled cleanup applies to those images and does not itself delete other attendance or employment records.",
+          "Employment, payroll, attendance, and audit records may be retained by the employer for its documented retention period or for as long as applicable law requires.",
+          "Information in protected backups may persist until the normal backup rotation or deletion cycle completes, while remaining protected from ordinary use."
+        ]
+      },
+      {
+        "heading": "Account closure",
+        "paragraphs": [
+          "Closing an account disables access but does not automatically erase records held by the employer. The employer remains responsible for deciding which employment records must be retained and for securely disposing of records when the retention period ends.",
+          "For questions about status or timing, contact the HR or privacy administrator handling the request."
+        ]
+      },
+      {
+        "heading": "Contact and review",
+        "paragraphs": [
+          "Privacy contact: [Add privacy contact email]. Operator: Hansaria Book (legal entity to be confirmed). Governing jurisdiction: India (please confirm before publication).",
+          "This policy is a general operational draft and should be aligned with the organization's approved retention schedule and reviewed for applicable legal requirements before publication."
+        ]
+      }
+    ]
+  },
+  "employee-exit-policy": {
+    "title": "Employee Exit Policy",
+    "summary": "A general checklist for a consistent and respectful employee separation.",
+    "effectiveDate": "[Add effective date]",
+    "sections": [
+      {
+        "heading": "Purpose and scope",
+        "paragraphs": [
+          "This policy describes general steps for employee separation and offboarding. It applies to employees whose organization uses Hansaria Book, subject to the employment agreement, the employer's approved policies, and applicable law.",
+          "The employer should adapt this policy to its legal entity, workforce, contracts, and local requirements. It does not replace an employment contract or statutory rights."
+        ]
+      },
+      {
+        "heading": "Notice and transition",
+        "bullets": [
+          "The employee or employer should provide and acknowledge notice in the manner and time required by the employment agreement and applicable law.",
+          "The manager and employee should agree on transition priorities, handover notes, open work, and the return or transfer of organization information.",
+          "HR should confirm the final working date, relevant leave and attendance entries, and any required exit documentation."
+        ]
+      },
+      {
+        "heading": "Property, access, and information",
+        "bullets": [
+          "On or before the final working date, return organization property, keys, cards, devices, records, and other assets as instructed.",
+          "The employer should revoke or adjust system access promptly based on the employee's last day and security needs, including access to Hansaria Book.",
+          "Employees must continue to protect confidential information and return or securely delete organization information held outside approved systems, subject to lawful recordkeeping duties."
+        ]
+      },
+      {
+        "heading": "Final pay and records",
+        "paragraphs": [
+          "HR and payroll should calculate final salary, approved reimbursements, deductions, leave treatment, and any other settlement in accordance with the employment agreement and applicable law, and provide required statements or certificates.",
+          "The employer may retain attendance, payroll, and employment records for the period required by its approved retention schedule or applicable law. Account closure does not automatically delete these records. Requests to delete personal information are handled under the Data Deletion Policy."
+        ]
+      },
+      {
+        "heading": "Exit discussion and exceptions",
+        "paragraphs": [
+          "Where appropriate, HR may offer an exit discussion and record feedback with suitable access controls. Information collected for this purpose should be limited to what is needed and handled under the organization's privacy practices.",
+          "The employer may adjust the sequence of offboarding steps for urgent security, safety, or legal reasons, while respecting applicable rights and obligations."
+        ]
+      },
+      {
+        "heading": "Owner and contact",
+        "paragraphs": [
+          "Policy owner: [Add organization / HR department]. Questions: [Add HR contact]. Effective date: [Add effective date]. Governing jurisdiction: India (please confirm before publication).",
+          "This is a general template. The employer should review and approve it before applying it to employees."
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,696 @@
+import AttendanceRecord from "../models/AttendanceRecord";
+import Employee from "../models/Employee";
+import * as attendanceService from "../services/attendanceService";
+import * as attendanceAdminService from "../services/attendanceAdminService";
+import {
+  deleteAttendanceFaceImages,
+  getAttendanceFaceImageUrl,
+  uploadAttendanceFaceImage,
+  verifyFaceProfiles,
+} from "../services/faceProfileService";
+import {
+  consumeFaceChallenge,
+  issueFaceChallenge,
+  verifyFaceChallengeFrames,
+} from "../services/faceVerificationService";
+import { readPagination } from "../utils/pagination";
+import { getIndiaBusinessDate } from "../utils/businessTime";
+import { requireEmployeeFacePunch } from "../utils/attendancePermissions";
+
+const faceMatchThreshold = 0.55;
+
+const readLocation = (value) => {
+  let location = value;
+  if (typeof location === "string") {
+    try {
+      location = JSON.parse(location);
+    } catch {
+      throw { statusCode: 400, message: "A valid GPS location is required" };
+    }
+  }
+  if (
+    !location ||
+    typeof location !== "object" ||
+    !Number.isFinite(location.lat) ||
+    !Number.isFinite(location.lng) ||
+    location.lat < -90 ||
+    location.lat > 90 ||
+    location.lng < -180 ||
+    location.lng > 180
+  ) {
+    throw { statusCode: 400, message: "A valid GPS location is required" };
+  }
+  if (
+    location.accuracy !== undefined &&
+    (!Number.isFinite(location.accuracy) || location.accuracy < 0)
+  ) {
+    throw {
+      statusCode: 400,
+      message: "GPS accuracy must be a non-negative number",
+    };
+  }
+  return {
+    lat: location.lat,
+    lng: location.lng,
+    ...(location.accuracy !== undefined && { accuracy: location.accuracy }),
+  };
+};
+
+const requireOwnEmployeeAttendance = (req, employeeId) => {
+  if (req.user.role === "admin" || req.user.role === "hr") return;
+  if (
+    req.user.role !== "employee" ||
+    !req.user.employeeId ||
+    req.user.employeeId !== employeeId
+  ) {
+    throw {
+      statusCode: 403,
+      message:
+        "Attendance can only be recorded for your linked employee account",
+    };
+  }
+};
+
+const addAttendanceFaceImageUrls = async (record) => {
+  const [punchInFaceImageUrl, punchOutFaceImageUrl] = await Promise.all([
+    record.punchInFaceImagePath
+      ? getAttendanceFaceImageUrl(
+          record.tenantId.toString(),
+          record.employeeId.toString(),
+          record.punchInFaceImagePath,
+        )
+      : undefined,
+    record.punchOutFaceImagePath
+      ? getAttendanceFaceImageUrl(
+          record.tenantId.toString(),
+          record.employeeId.toString(),
+          record.punchOutFaceImagePath,
+        )
+      : undefined,
+  ]);
+  const {
+    punchInFaceImagePath: _punchInFaceImagePath,
+    punchOutFaceImagePath: _punchOutFaceImagePath,
+    ...attendanceRecord
+  } = record;
+  return {
+    ...attendanceRecord,
+    ...(punchInFaceImageUrl && { punchInFaceImageUrl }),
+    ...(punchOutFaceImageUrl && { punchOutFaceImageUrl }),
+  };
+};
+
+export const listAttendanceRecords = async (req, res) => {
+  const { page, limit, offset } = readPagination(req.query);
+  if (
+    req.query.includeFaceImages !== undefined &&
+    !["true", "false"].includes(req.query.includeFaceImages)
+  ) {
+    throw {
+      statusCode: 400,
+      message: "includeFaceImages must be true or false",
+    };
+  }
+  const includeFaceImages = req.query.includeFaceImages === "true";
+  if (req.user.role === "employee" && !req.user.employeeId) {
+    throw {
+      statusCode: 403,
+      message: "Your account is not linked to an employee profile",
+    };
+  }
+  const filter = {
+    tenantId: req.user.tenantId,
+    ...(req.user.role === "employee" && { employeeId: req.user.employeeId }),
+    ...(req.user.role !== "employee" &&
+      typeof req.query.employeeId === "string" && {
+        employeeId: req.query.employeeId,
+      }),
+  };
+  if (typeof req.query.date === "string") {
+    const date = new Date(req.query.date);
+    if (Number.isNaN(date.getTime())) {
+      throw { statusCode: 400, message: "A valid date is required" };
+    }
+    date.setHours(0, 0, 0, 0);
+    const nextDate = new Date(date);
+    nextDate.setDate(nextDate.getDate() + 1);
+    Object.assign(filter, { date: { $gte: date, $lt: nextDate } });
+  }
+  const projection =
+    "_id tenantId employeeId date punchInTime punchOutTime punchInSource punchOutSource status fineAmount overtimeMinutes" +
+    (includeFaceImages
+      ? " +punchInFaceImagePath +punchOutFaceImagePath"
+      : "");
+  const items = await AttendanceRecord.find(filter)
+    .select(projection)
+    .sort({ date: -1, punchInTime: -1 })
+    .skip(offset)
+    .limit(limit)
+    .lean();
+  const total = await AttendanceRecord.countDocuments(filter);
+  const records = includeFaceImages
+    ? await Promise.all(items.map(addAttendanceFaceImageUrls))
+    : items;
+  res.set("Cache-Control", "private, no-store");
+  res
+    .status(200)
+    .json({
+      success: true,
+      data: {
+        items: records,
+        pagination: { page, limit, total, pages: Math.ceil(total / limit) },
+      },
+    });
+};
+
+export const getTodayAttendanceRecord = async (req, res) => {
+  const isEmployee = req.user.role === "employee";
+  if (isEmployee && !req.user.employeeId) {
+    throw {
+      statusCode: 403,
+      message: "Your login is not linked to an employee profile",
+    };
+  }
+  if (!isEmployee && !["admin", "hr"].includes(req.user.role)) {
+    throw { statusCode: 403, message: "Attendance access is not available" };
+  }
+  const employeeId = isEmployee ? req.user.employeeId : req.query.employeeId;
+  if (typeof employeeId !== "string" || !employeeId) {
+    throw {
+      statusCode: 400,
+      message: "An employee ID is required",
+    };
+  }
+  const record = await AttendanceRecord.findOne({
+    tenantId: req.user.tenantId,
+    employeeId,
+    date: getIndiaBusinessDate(),
+  })
+    .select(
+      "date punchInTime punchOutTime status lateMinutes overtimeMinutes fineAmount locationTrackingConsentAt",
+    )
+    .lean();
+  res.set("Cache-Control", "private, no-store");
+  res.status(200).json({ success: true, data: record });
+};
+
+export const getAttendanceRecord = async (req, res) => {
+  if (req.user.role === "employee" && !req.user.employeeId) {
+    throw {
+      statusCode: 403,
+      message: "Your account is not linked to an employee profile",
+    };
+  }
+  const record = await AttendanceRecord.findOne({
+    _id: req.params.id,
+    tenantId: req.user.tenantId,
+    ...(req.user.role === "employee" && { employeeId: req.user.employeeId }),
+  })
+    .select("+punchInFaceImagePath +punchOutFaceImagePath")
+    .lean();
+  if (!record) {
+    throw { statusCode: 404, message: "Attendance record not found" };
+  }
+  res.set("Cache-Control", "private, no-store");
+  res
+    .status(200)
+    .json({ success: true, data: await addAttendanceFaceImageUrls(record) });
+};
+
+export const updateAttendanceRecord = async (req, res) => {
+  const record = await attendanceAdminService.updateAttendanceRecord(
+    req.user.tenantId,
+    req.params.id,
+    req.user.userId,
+    req.body,
+  );
+  res.set("Cache-Control", "private, no-store");
+  res
+    .status(200)
+    .json({ success: true, data: await addAttendanceFaceImageUrls(record) });
+};
+
+export const getMonthlyAttendanceReport = async (req, res) => {
+  const rows = await attendanceAdminService.getMonthlyAttendanceReport(
+    req.user.tenantId,
+    req.query.month,
+    req.query.year,
+  );
+  res.set("Cache-Control", "private, no-store");
+  res.status(200).json({ success: true, data: rows });
+};
+
+export const punchIn = async (req, res) => {
+  requireEmployeeFacePunch(req.user.role);
+  const { employeeId, deviceType } = req.body;
+  let { location } = req.body;
+  if (!employeeId) {
+    throw { statusCode: 400, message: "employeeId is required" };
+  }
+  if (deviceType === "face") {
+    throw {
+      statusCode: 400,
+      message: "Use the face-verification endpoint to record a face punch",
+    };
+  }
+  requireOwnEmployeeAttendance(req, employeeId);
+  let locationConsentAt;
+  if (req.user.role === "employee") {
+    const employee = await Employee.findOne({
+      _id: employeeId,
+      tenantId: req.user.tenantId,
+    }).select("attendanceMode");
+    if (employee?.attendanceMode === "FACE_WITH_LOCATION") {
+      if (
+        req.body?.locationConsent !== true &&
+        req.body?.locationConsent !== "true"
+      ) {
+        throw {
+          statusCode: 400,
+          message: "Confirm location consent before recording attendance",
+        };
+      }
+      location = readLocation(location);
+      locationConsentAt = new Date();
+    }
+  }
+  const record = await attendanceService.punchIn(
+    req.user.tenantId,
+    employeeId,
+    location,
+    deviceType,
+    undefined,
+    locationConsentAt,
+  );
+  res.status(200).json({ success: true, data: record });
+};
+
+export const punchOut = async (req, res) => {
+  requireEmployeeFacePunch(req.user.role);
+  const { employeeId, deviceType } = req.body;
+  let { location } = req.body;
+  if (!employeeId) {
+    throw { statusCode: 400, message: "employeeId is required" };
+  }
+  if (deviceType === "face") {
+    throw {
+      statusCode: 400,
+      message: "Use the face-verification endpoint to record a face punch",
+    };
+  }
+  requireOwnEmployeeAttendance(req, employeeId);
+  let locationConsentAt;
+  if (req.user.role === "employee") {
+    const employee = await Employee.findOne({
+      _id: employeeId,
+      tenantId: req.user.tenantId,
+    }).select("attendanceMode");
+    if (employee?.attendanceMode === "FACE_WITH_LOCATION") {
+      if (
+        req.body?.locationConsent !== true &&
+        req.body?.locationConsent !== "true"
+      ) {
+        throw {
+          statusCode: 400,
+          message: "Confirm location consent before recording attendance",
+        };
+      }
+      location = readLocation(location);
+      locationConsentAt = new Date();
+    }
+  }
+  const record = await attendanceService.punchOut(
+    req.user.tenantId,
+    employeeId,
+    location,
+    deviceType,
+    undefined,
+    locationConsentAt,
+  );
+  res.status(200).json({ success: true, data: record });
+};
+
+export const punchWithFace = async (req, res) => {
+  const employeeId = req.user.employeeId;
+  if (req.user.role !== "employee" || !employeeId) {
+    throw {
+      statusCode: 403,
+      message: "Face attendance is available only to a linked employee account",
+    };
+  }
+  if (req.body?.consent !== "true" && req.body?.consent !== true) {
+    throw {
+      statusCode: 400,
+      message: "Confirm consent before using face attendance",
+    };
+  }
+  const employee = await Employee.findOne({
+    _id: employeeId,
+    tenantId: req.user.tenantId,
+    isActive: true,
+  });
+  if (!employee)
+    throw { statusCode: 404, message: "Active employee profile not found" };
+  let location;
+  let locationConsentAt;
+  if (employee.attendanceMode === "FACE_WITH_LOCATION") {
+    if (
+      req.body?.locationConsent !== "true" &&
+      req.body?.locationConsent !== true
+    ) {
+      throw {
+        statusCode: 400,
+        message: "Confirm location consent before using face attendance",
+      };
+    }
+    location = readLocation(req.body?.location);
+    locationConsentAt = new Date();
+  }
+
+  const uploadedFrames = Array.isArray(req.files) ? req.files : [];
+  if (
+    uploadedFrames.length !== 3 ||
+    uploadedFrames.some(
+      (frame) =>
+        frame.mimetype !== "image/jpeg" ||
+        !frame.buffer ||
+        frame.buffer.length < 3 ||
+        frame.buffer[0] !== 0xff ||
+        frame.buffer[1] !== 0xd8 ||
+        frame.buffer[2] !== 0xff,
+    )
+  ) {
+    throw {
+      statusCode: 400,
+      message: "Three valid JPEG camera frames are required for face verification",
+    };
+  }
+  const challenge = await consumeFaceChallenge(
+    req.body?.challengeId,
+    req.user.tenantId,
+    employeeId,
+  );
+  const frames = await verifyFaceChallengeFrames(
+    challenge,
+    uploadedFrames.map((frame) => frame.buffer),
+  );
+  const similarities = await verifyFaceProfiles(
+    req.user.tenantId,
+    employeeId,
+    frames.map((frame) => frame.embedding),
+  );
+  if (similarities.some((similarity) => similarity < faceMatchThreshold)) {
+    throw {
+      statusCode: 403,
+      message:
+        "The face did not match the enrolled profile. Try again or contact HR for assistance.",
+    };
+  }
+
+  const today = getIndiaBusinessDate();
+  const existing = await AttendanceRecord.findOne({
+    tenantId: req.user.tenantId,
+    employeeId,
+    date: today,
+  });
+  if (existing?.punchOutTime) {
+    throw {
+      statusCode: 409,
+      message: "Attendance is already complete for today",
+    };
+  }
+
+  const faceImagePath = await uploadAttendanceFaceImage(
+    req.user.tenantId,
+    employeeId,
+    uploadedFrames[2].buffer,
+    today,
+  );
+  const faceCapture = { path: faceImagePath, consentAt: new Date() };
+  try {
+    const record = existing?.punchInTime
+      ? await attendanceService.punchOut(
+          req.user.tenantId,
+          employeeId,
+          location,
+          "face",
+          faceCapture,
+          locationConsentAt,
+        )
+      : await attendanceService.punchIn(
+          req.user.tenantId,
+          employeeId,
+          location,
+          "face",
+          faceCapture,
+          locationConsentAt,
+        );
+    const data = record.toObject();
+    delete data.punchInFaceImagePath;
+    delete data.punchOutFaceImagePath;
+    res.status(200).json({ success: true, data });
+  } catch (punchError) {
+    try {
+      await deleteAttendanceFaceImages([faceImagePath]);
+    } catch (cleanupError) {
+      console.error(
+        "Unable to remove face image after failed attendance punch:",
+        cleanupError,
+      );
+    }
+    throw punchError;
+  }
+};
+
+export const createFaceAttendanceChallenge = async (req, res) => {
+  const employeeId = req.user.employeeId;
+  if (req.user.role !== "employee" || !employeeId) {
+    throw {
+      statusCode: 403,
+      message: "Face attendance is available only to a linked employee account",
+    };
+  }
+  const employee = await Employee.findOne({
+    _id: employeeId,
+    tenantId: req.user.tenantId,
+    isActive: true,
+  }).select("_id");
+  if (!employee) {
+    throw { statusCode: 404, message: "Active employee profile not found" };
+  }
+  const challenge = await issueFaceChallenge(
+    req.user.tenantId,
+    employee._id.toString(),
+  );
+  res.set("Cache-Control", "private, no-store");
+  res.status(200).json({ success: true, data: challenge });
+};
+
+export const recordAttendanceLocation = async (req, res) => {
+  if (req.user.role !== "employee" || !req.user.employeeId) {
+    throw {
+      statusCode: 403,
+      message: "Location updates are available only to linked employees",
+    };
+  }
+  const employee = await Employee.findOne({
+    _id: req.user.employeeId,
+    tenantId: req.user.tenantId,
+    isActive: true,
+  }).select("_id attendanceMode");
+  if (!employee) {
+    throw { statusCode: 404, message: "Active employee profile not found" };
+  }
+  if (employee.attendanceMode !== "FACE_WITH_LOCATION") {
+    throw {
+      statusCode: 403,
+      message: "Location tracking is not enabled for this employee",
+    };
+  }
+  const record = await AttendanceRecord.findOne({
+    tenantId: req.user.tenantId,
+    employeeId: employee._id,
+    date: getIndiaBusinessDate(),
+    punchInTime: { $exists: true },
+    punchOutTime: { $exists: false },
+    locationTrackingConsentAt: { $exists: true },
+  }).select("_id");
+  if (!record) {
+    throw {
+      statusCode: 409,
+      message: "Location can only be recorded during an active attendance shift",
+    };
+  }
+  const location = readLocation(req.body?.location);
+  const capturedAt = req.body?.capturedAt
+    ? new Date(req.body.capturedAt)
+    : new Date();
+  if (
+    Number.isNaN(capturedAt.getTime()) ||
+    capturedAt.getTime() > Date.now() + 60_000
+  ) {
+    throw {
+      statusCode: 400,
+      message: "A valid location capture time is required",
+    };
+  }
+  const result = await AttendanceRecord.updateOne(
+    {
+      _id: record._id,
+      tenantId: req.user.tenantId,
+      punchOutTime: { $exists: false },
+      locationTrackingConsentAt: { $exists: true },
+    },
+    {
+      $push: {
+        locationUpdates: {
+          $each: [{ ...location, recordedAt: new Date(), capturedAt }],
+          $slice: -2000,
+        },
+      },
+    },
+  );
+  if (result.matchedCount === 0) {
+    throw {
+      statusCode: 409,
+      message: "Location can only be recorded during an active attendance shift",
+    };
+  }
+  res.status(200).json({ success: true, data: { recorded: true } });
+};
+
+export const getLocationTrackingStatus = async (req, res) => {
+  if (req.user.role !== "employee" || !req.user.employeeId) {
+    throw {
+      statusCode: 403,
+      message: "Location tracking is available only to linked employees",
+    };
+  }
+  const employee = await Employee.findOne({
+    _id: req.user.employeeId,
+    tenantId: req.user.tenantId,
+    isActive: true,
+  }).select("_id attendanceMode");
+  if (!employee) {
+    throw { statusCode: 404, message: "Active employee profile not found" };
+  }
+  if (employee.attendanceMode !== "FACE_WITH_LOCATION") {
+    res.status(200).json({ success: true, data: { active: false } });
+    return;
+  }
+  const record = await AttendanceRecord.findOne({
+    tenantId: req.user.tenantId,
+    employeeId: employee._id,
+    date: getIndiaBusinessDate(),
+    punchInTime: { $exists: true },
+    punchOutTime: { $exists: false },
+    locationTrackingConsentAt: { $exists: true },
+  }).select("punchInTime punchInLocation");
+  res.status(200).json({
+    success: true,
+    data: record
+      ? {
+          active: true,
+          punchInTime: record.punchInTime,
+          punchInLocation: record.punchInLocation,
+        }
+      : { active: false },
+  });
+};
+
+export const updateAttendanceLocationConsent = async (req, res) => {
+  if (req.user.role !== "employee" || !req.user.employeeId) {
+    throw {
+      statusCode: 403,
+      message: "Location consent is available only to linked employees",
+    };
+  }
+  if (typeof req.body?.consent !== "boolean") {
+    throw {
+      statusCode: 400,
+      message: "A valid location consent choice is required",
+    };
+  }
+  const employee = await Employee.findOne({
+    _id: req.user.employeeId,
+    tenantId: req.user.tenantId,
+    isActive: true,
+  }).select("_id attendanceMode");
+  if (!employee) {
+    throw { statusCode: 404, message: "Active employee profile not found" };
+  }
+  if (employee.attendanceMode !== "FACE_WITH_LOCATION") {
+    throw {
+      statusCode: 403,
+      message: "Location tracking is not enabled for this employee",
+    };
+  }
+  const record = await AttendanceRecord.findOne({
+    tenantId: req.user.tenantId,
+    employeeId: employee._id,
+    date: getIndiaBusinessDate(),
+    punchInTime: { $exists: true },
+    punchOutTime: { $exists: false },
+  }).select("_id");
+  if (!record) {
+    throw {
+      statusCode: 409,
+      message: "Location consent can only be changed during an active shift",
+    };
+  }
+  const update = req.body.consent
+    ? {
+        $set: { locationTrackingConsentAt: new Date() },
+        $unset: { locationTrackingConsentRevokedAt: "" },
+      }
+    : {
+        $unset: { locationTrackingConsentAt: "" },
+        $set: { locationTrackingConsentRevokedAt: new Date() },
+      };
+  const result = await AttendanceRecord.updateOne(
+    {
+      _id: record._id,
+      tenantId: req.user.tenantId,
+      punchOutTime: { $exists: false },
+    },
+    update,
+  );
+  if (result.matchedCount === 0) {
+    throw {
+      statusCode: 409,
+      message: "Location consent can only be changed during an active shift",
+    };
+  }
+  res.status(200).json({
+    success: true,
+    data: { consent: req.body.consent },
+  });
+};
+
+export const getMusterRoll = async (req, res) => {
+  const { month, year, branchId, departmentId } = req.query;
+  if (!month || !year) {
+    throw {
+      statusCode: 400,
+      message: "month and year query parameters are required",
+    };
+  }
+  const data = await attendanceService.getMusterRoll(
+    req.user.tenantId,
+    Number(month),
+    Number(year),
+    branchId,
+    departmentId,
+  );
+  res.status(200).json({ success: true, data });
+};
+
+export const getAttendanceSummary = async (req, res) => {
+  const { date, branchId } = req.query;
+  const data = await attendanceService.getAttendanceSummary(
+    req.user.tenantId,
+    date,
+    branchId,
+  );
+  res.status(200).json({ success: true, data });
+};

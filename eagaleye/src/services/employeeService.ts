@@ -1,0 +1,233 @@
+import { api } from "./api";
+import type {
+  Employee,
+  AttendanceMode,
+  BloodGroup,
+  EmployeeBankDetails,
+  FaceProfileStatus,
+  PaginatedResult,
+} from "../types";
+
+export interface EmployeeEducationRecordInput {
+  institution: string;
+  boardOrUniversity: string;
+  passingYear: string;
+  marksOrGrade: string;
+}
+
+export interface EmployeeEducationInput {
+  secondary: EmployeeEducationRecordInput;
+  higherSecondary: EmployeeEducationRecordInput;
+  graduation: EmployeeEducationRecordInput;
+  masters: EmployeeEducationRecordInput;
+}
+
+export interface EmployeeInput {
+  name: string;
+  mobile: string;
+  email: string;
+  aadhaarNumber: string;
+  panNumber: string;
+  voterId?: string;
+  bankAccountNumber: string;
+  ifscCode: string;
+  education: EmployeeEducationInput;
+  dateOfBirth?: string;
+  gender?: string;
+  bloodGroup?: BloodGroup | "";
+  address?: string;
+  village?: string;
+  postOffice?: string;
+  pinCode?: string;
+  district?: string;
+  state?: string;
+  country?: string;
+  pfUan: string;
+  esicNumber?: string;
+  insuranceProvider?: string;
+  insurancePolicyNumber?: string;
+  joiningDate: string;
+  branchId: string;
+  departmentId: string;
+  designationId: string;
+  shiftId: string;
+  employmentType: string;
+  attendanceMode: AttendanceMode;
+}
+
+export interface EmployeeSalaryInput {
+  salaryType: "MONTHLY";
+  basicSalary: number;
+  hra: number;
+  conveyance: number;
+  specialAllowance: number;
+  pfDeduction: number;
+  esiDeduction: number;
+  ptDeduction: number;
+}
+
+export interface EmployeeImportRow {
+  rowNumber: number;
+  name: string;
+  mobile: string;
+  email: string;
+  aadhaarNumber: string;
+  panNumber: string;
+  voterId?: string;
+  bankAccountNumber: string;
+  ifscCode: string;
+  secondaryInstitution: string;
+  secondaryBoardOrUniversity: string;
+  secondaryPassingYear: string;
+  secondaryMarksOrGrade: string;
+  higherSecondaryInstitution: string;
+  higherSecondaryBoardOrUniversity: string;
+  higherSecondaryPassingYear: string;
+  higherSecondaryMarksOrGrade: string;
+  graduationInstitution: string;
+  graduationBoardOrUniversity: string;
+  graduationPassingYear: string;
+  graduationMarksOrGrade: string;
+  mastersInstitution: string;
+  mastersBoardOrUniversity: string;
+  mastersPassingYear: string;
+  mastersMarksOrGrade: string;
+  dateOfBirth?: string;
+  gender?: string;
+  address?: string;
+  village?: string;
+  postOffice?: string;
+  pinCode?: string;
+  district?: string;
+  state?: string;
+  country?: string;
+  joiningDate: string;
+  branchName: string;
+  departmentName: string;
+  designationTitle: string;
+  shiftName: string;
+  employmentType: string;
+  pfUan: string;
+  esicNumber?: string;
+  insuranceProvider?: string;
+  insurancePolicyNumber?: string;
+  salaryType: string;
+  basicSalary: number | string;
+  hra: number | string;
+  conveyance: number | string;
+  specialAllowance: number | string;
+  pfDeduction: number | string;
+  esiDeduction: number | string;
+  ptDeduction: number | string;
+}
+
+export interface EmployeeImportResult {
+  rowNumber: number;
+  name: string;
+  status: "created" | "failed";
+  employeeCode?: string;
+  accountLinked?: boolean;
+  message?: string;
+}
+
+export const EMPLOYEE_PAGE_SIZE = 20;
+
+const getEmployeePage = async (
+  page = 1,
+): Promise<PaginatedResult<Employee>> => {
+  const payload = (
+    await api.get("/api/employees", {
+      params: { page, limit: EMPLOYEE_PAGE_SIZE },
+    })
+  ).data.data;
+  const pagination = payload?.pagination;
+  return {
+    items: Array.isArray(payload?.items) ? payload.items : [],
+    pagination: {
+      total: pagination?.total ?? 0,
+      page: pagination?.page ?? page,
+      limit: pagination?.limit ?? EMPLOYEE_PAGE_SIZE,
+      totalPages: pagination?.totalPages ?? pagination?.pages ?? 0,
+    },
+  };
+};
+
+export const employeeService = {
+  getAll: getEmployeePage,
+  getAllPages: async (): Promise<Employee[]> => {
+    const firstPage = await getEmployeePage(1);
+    const employees = [...firstPage.items];
+    for (let page = 2; page <= firstPage.pagination.totalPages; page += 5) {
+      const pageResults = await Promise.all(
+        Array.from(
+          {
+            length: Math.min(5, firstPage.pagination.totalPages - page + 1),
+          },
+          (_, index) => getEmployeePage(page + index),
+        ),
+      );
+      employees.push(...pageResults.flatMap((result) => result.items));
+    }
+    return employees;
+  },
+  getById: async (id: string): Promise<Employee> => {
+    return (await api.get(`/api/employees/${id}`)).data.data as Employee;
+  },
+  getProfilePhoto: async (id: string): Promise<string | null> => {
+    return (
+      await api.get(`/api/employees/${id}/profile-photo`)
+    ).data.data.profilePhoto as string | null;
+  },
+  lookupIfsc: async (ifsc: string): Promise<EmployeeBankDetails> => {
+    return (
+      await api.get("/api/employees/ifsc", { params: { ifsc } })
+    ).data.data as EmployeeBankDetails;
+  },
+  updateStatus: async (
+    id: string,
+    status: "ACTIVE" | "INACTIVE" | "TERMINATED",
+  ): Promise<Employee> => {
+    return (await api.patch(`/api/employees/${id}/status`, { status })).data
+      .data as Employee;
+  },
+  create: async (
+    data: EmployeeInput & {
+      salaryStructure: EmployeeSalaryInput;
+    },
+  ): Promise<Employee> => {
+    return (await api.post("/api/employees", data)).data.data as Employee;
+  },
+  bulkImport: async (
+    rows: EmployeeImportRow[],
+  ): Promise<{
+    created: number;
+    failed: number;
+    results: EmployeeImportResult[];
+  }> => {
+    return (await api.post("/api/employees/bulk", { rows })).data.data as {
+      created: number;
+      failed: number;
+      results: EmployeeImportResult[];
+    };
+  },
+  getFaceProfile: async (id: string): Promise<FaceProfileStatus> => {
+    return (await api.get(`/api/employees/${id}/face-profile`)).data
+      .data as FaceProfileStatus;
+  },
+  saveFaceProfile: async (
+    id: string,
+    image: Blob,
+  ): Promise<FaceProfileStatus> => {
+    const formData = new FormData();
+    formData.append("consent", "true");
+    formData.append("image", image, "employee-face-profile.jpg");
+    return (await api.post(`/api/employees/${id}/face-profile`, formData)).data
+      .data as FaceProfileStatus;
+  },
+  deleteFaceProfile: async (id: string): Promise<void> => {
+    await api.delete(`/api/employees/${id}/face-profile`);
+  },
+  update: async (id: string, data: EmployeeInput): Promise<Employee> => {
+    return (await api.put(`/api/employees/${id}`, data)).data.data as Employee;
+  },
+};

@@ -1,0 +1,73 @@
+import express from "express";
+import multer from "multer";
+import {
+  listAttendanceRecords,
+  getAttendanceRecord,
+  getTodayAttendanceRecord,
+  updateAttendanceRecord,
+  punchIn,
+  punchOut,
+  punchWithFace,
+  createFaceAttendanceChallenge,
+  recordAttendanceLocation,
+  getLocationTrackingStatus,
+  updateAttendanceLocationConsent,
+  getMusterRoll,
+  getAttendanceSummary,
+  getMonthlyAttendanceReport,
+} from "../controllers/attendanceController";
+import { authenticate, authorize } from "../middleware/auth";
+
+const router = express.Router();
+const faceImageUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 2 * 1024 * 1024,
+    files: 3,
+    fields: 5,
+    fieldSize: 64 * 1024,
+  },
+});
+
+router.use(authenticate);
+router.post("/punch-in", punchIn);
+router.post("/punch-out", punchOut);
+router.post("/location-update", recordAttendanceLocation);
+router.get("/location-status", getLocationTrackingStatus);
+router.post("/location-consent", updateAttendanceLocationConsent);
+router.post("/face-challenge", createFaceAttendanceChallenge);
+router.post(
+  "/face-punch",
+  (req, res, next) => {
+    faceImageUpload.array("frames", 3)(req, res, (error) => {
+      if (error?.code === "LIMIT_FILE_SIZE") {
+        return next({
+          statusCode: 413,
+          message: "Each face scan frame must be smaller than 2 MB",
+        });
+      }
+      if (error instanceof multer.MulterError) {
+        return next({
+          statusCode: 400,
+          message: "Invalid face scan image upload",
+        });
+      }
+      if (error) return next(error);
+      next();
+    });
+  },
+  punchWithFace,
+);
+router.get("/muster-roll", authorize("admin", "hr"), getMusterRoll);
+router.get("/summary", authorize("admin", "hr"), getAttendanceSummary);
+router.get("/today", getTodayAttendanceRecord);
+router.get(
+  "/monthly-report",
+  authorize("admin", "hr"),
+  getMonthlyAttendanceReport,
+);
+router.get("/", listAttendanceRecords);
+router.get("/:id", getAttendanceRecord);
+router.put("/:id", authorize("admin", "hr"), updateAttendanceRecord);
+
+export default router;

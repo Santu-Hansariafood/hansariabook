@@ -1,0 +1,161 @@
+import { api } from "./api";
+import type {
+  AttendanceRecord,
+  AttendanceLocationTrackingStatus,
+  AttendanceSummary,
+  GeoLocation,
+  PaginatedResult,
+} from "../types";
+
+export interface AttendanceTimeUpdate {
+  punchInTime: string | null;
+  punchOutTime: string | null;
+  status: AttendanceRecord["status"];
+  fineAmount: number;
+}
+
+export interface MonthlyAttendanceRow {
+  employeeName: string;
+  employeeCode: string;
+  date: string;
+  punchInTime: string | null;
+  punchOutTime: string | null;
+  status: AttendanceRecord["status"] | "UNMARKED";
+  fineAmount: number;
+  overtimeMinutes: number;
+  leave: string;
+}
+
+export interface FaceAttendanceChallenge {
+  challengeId: string;
+  prompt: string;
+  expiresAt: string;
+}
+
+export const attendanceService = {
+  getRecords: async (
+    page = 1,
+    limit = 20,
+    date?: string,
+    employeeId?: string,
+    includeFaceImages = false,
+  ): Promise<PaginatedResult<AttendanceRecord>> => {
+    const payload = (
+      await api.get("/api/attendance-records", {
+        params: { page, limit, date, employeeId, includeFaceImages },
+      })
+    ).data.data;
+    const pagination = payload?.pagination;
+    return {
+      items: Array.isArray(payload?.items) ? payload.items : [],
+      pagination: {
+        total: pagination?.total ?? 0,
+        page: pagination?.page ?? page,
+        limit: pagination?.limit ?? limit,
+        totalPages: pagination?.totalPages ?? pagination?.pages ?? 0,
+      },
+    };
+  },
+  getTodayRecord: async (employeeId?: string): Promise<AttendanceRecord | null> =>
+    (await api.get("/api/attendance/today", { params: { employeeId } })).data
+      .data as AttendanceRecord | null,
+  update: async (
+    id: string,
+    data: AttendanceTimeUpdate,
+  ): Promise<AttendanceRecord> => {
+    return (await api.put(`/api/attendance/${id}`, data)).data
+      .data as AttendanceRecord;
+  },
+  getMonthlyReport: async (
+    month: number,
+    year: number,
+  ): Promise<MonthlyAttendanceRow[]> => {
+    const data = (
+      await api.get("/api/attendance/monthly-report", {
+        params: { month, year },
+      })
+    ).data.data;
+    if (!Array.isArray(data)) {
+      throw new Error("The monthly attendance report response was invalid.");
+    }
+    return data as MonthlyAttendanceRow[];
+  },
+  punchIn: async (
+    employeeId: string,
+    location?: GeoLocation,
+    deviceType = "mobile",
+    locationConsent = false,
+  ): Promise<AttendanceRecord> => {
+    return (
+      await api.post("/api/attendance/punch-in", {
+        employeeId,
+        location,
+        deviceType,
+        locationConsent,
+      })
+    ).data.data as AttendanceRecord;
+  },
+  punchOut: async (
+    employeeId: string,
+    location?: GeoLocation,
+    deviceType = "mobile",
+    locationConsent = false,
+  ): Promise<AttendanceRecord> => {
+    return (
+      await api.post("/api/attendance/punch-out", {
+        employeeId,
+        location,
+        deviceType,
+        locationConsent,
+      })
+    ).data.data as AttendanceRecord;
+  },
+  punchWithFace: async (
+    challengeId: string,
+    frames: Blob[],
+    location?: GeoLocation,
+  ): Promise<AttendanceRecord> => {
+    const formData = new FormData();
+    formData.append("consent", "true");
+    formData.append("challengeId", challengeId);
+    frames.forEach((frame, index) => {
+      formData.append("frames", frame, `face-punch-${index + 1}.jpg`);
+    });
+    if (location) {
+      formData.append("location", JSON.stringify(location));
+      formData.append("locationConsent", "true");
+    }
+    return (await api.post("/api/attendance/face-punch", formData)).data
+      .data as AttendanceRecord;
+  },
+  createFaceChallenge: async (): Promise<FaceAttendanceChallenge> => {
+    return (await api.post("/api/attendance/face-challenge")).data
+      .data as FaceAttendanceChallenge;
+  },
+  getLocationTrackingStatus:
+    async (): Promise<AttendanceLocationTrackingStatus> => {
+      return (await api.get("/api/attendance/location-status")).data.data as
+        AttendanceLocationTrackingStatus;
+    },
+  setLocationTrackingConsent: async (consent: boolean): Promise<void> => {
+    await api.post("/api/attendance/location-consent", { consent });
+  },
+  recordLocationUpdate: async (
+    location: GeoLocation,
+    capturedAt?: string,
+  ): Promise<void> => {
+    await api.post("/api/attendance/location-update", {
+      location,
+      capturedAt,
+    });
+  },
+  getSummary: async (
+    date?: string,
+    branchId?: string,
+  ): Promise<AttendanceSummary> => {
+    const payload = (
+      await api.get("/api/attendance/summary", { params: { date, branchId } })
+    ).data.data;
+    return (payload ?? {}) as AttendanceSummary;
+  },
+};

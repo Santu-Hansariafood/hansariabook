@@ -1,0 +1,314 @@
+import { randomUUID } from "node:crypto";
+import AttendanceRecord from "../models/AttendanceRecord";
+import EmailOutbox from "../models/EmailOutbox";
+import Employee from "../models/Employee";
+import OfficePolicy from "../models/OfficePolicy";
+import { getIndiaCalendarMonthRange } from "../utils/businessTime";
+import { sendEmail } from "./emailService";
+import { downloadOfficePolicyPdf } from "./officePolicyPdfService";
+
+const emailBatchSize = 50;
+const emailConcurrency = 10;
+const maxAttempts = 8;
+const leaseDurationMs = 5 * 60 * 1000;
+
+const escapeHtml = (value: string) =>
+  value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
+const formatPolicyHtml = (content: string) =>
+  `<ul>${content
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .map((point) => `<li>${escapeHtml(point)}</li>`)
+    .join("")}</ul>`;
+
+const buildPolicyMessage = (
+  employeeName: string,
+  content: string,
+  includesPdf: boolean,
+) => ({
+  subject: "Hansaria Book Office Policy",
+  text: `Hello ${employeeName},\n\nPlease review the current office policy:\n\n${content}${includesPdf ? "\n\nThe full policy PDF is attached." : ""}\n\nHansaria Book`,
+  html: `<p>Hello ${escapeHtml(employeeName)},</p><p>Please review the current office policy:</p>${formatPolicyHtml(content)}${includesPdf ? "<p>The full policy PDF is attached.</p>" : ""}<p>Hansaria Book</p>`,
+});
+
+const ignoreDuplicateBulkWrites = async (
+  operations: Parameters<typeof EmailOutbox.bulkWrite>[0],
+) => {
+  try {
+    const result = await EmailOutbox.bulkWrite(operations, { ordered: false });
+    return result.upsertedCount;
+  } catch (error) {
+    const writeError = error as {
+      code?: number;
+      writeErrors?: Array<{ code?: number }>;
+    };
+    if (
+      writeError.code === 11000 ||
+      (writeError.writeErrors?.length &&
+        writeError.writeErrors.every((entry) => entry.code === 11000))
+    )
+      return 0;
+    throw error;
+  }
+};
+
+const enqueueOfficePolicyForEmployees = async (policy, employees) => {
+  const operations = employees
+    .filter(
+      (employee) => typeof employee.email === "string" && employee.email.trim(),
+    )
+    .map((employee) => {
+      const message = buildPolicyMessage(
+        employee.name,
+        policy.content,
+        Boolean(policy.pdfStoragePath),
+      );
+      return {
+        updateOne: {
+          filter: {
+            tenantId: policy.tenantId,
+            dedupeKey: `office-policy-${policy.version}-${employee.policyDeliveryGeneration || 0}-${employee._id}`,
+          },
+          update: {
+            $setOnInsert: {
+              tenantId: policy.tenantId,
+              employeeId: employee._id,
+              type: "OFFICE_POLICY",
+              dedupeKey: `office-policy-${policy.version}-${employee.policyDeliveryGeneration || 0}-${employee._id}`,
+              recipient: employee.email.trim().toLowerCase(),
+              ...message,
+              ...(policy.pdfStoragePath && {
+                pdfStoragePath: policy.pdfStoragePath,
+                pdfFilename: policy.pdfFilename || "office-policy.pdf",
+              }),
+              status: "PENDING",
+              attempts: 0,
+              nextAttemptAt: new Date(),
+            },
+          },
+          upsert: true,
+        },
+      };
+    });
+
+  if (!operations.length) return 0;
+  return ignoreDuplicateBulkWrites(operations);
+};
+
+export const enqueueCurrentOfficePolicyEmails = async (
+  tenantId: string,
+  employeeIds?: string[],
+  forceResend = false,
+) => {
+  const policy = await OfficePolicy.findOne({ tenantId }).lean();
+  if (!policy) return 0;
+  const employees = await Employee.find({
+    tenantId,
+    isActive: true,
+    status: "ACTIVE",
+    ...(employeeIds && { _id: { $in: employeeIds } }),
+  })
+    .select("_id name email policyDeliveryGeneration")
+    .lean();
+  return enqueueOfficePolicyForEmployees(
+    forceResend
+      ? { ...policy, version: `${policy.version}-${randomUUID()}` }
+      : policy,
+    employees,
+  );
+};
+
+export const enqueueLatestOfficePolicyEmails = async () => {
+  const policies = await OfficePolicy.find({}).lean();
+  let queued = 0;
+  for (const policy of policies) {
+    const employees = await Employee.find({
+      tenantId: policy.tenantId,
+      isActive: true,
+      status: "ACTIVE",
+    })
+      .select("_id name email policyDeliveryGeneration")
+      .lean();
+    queued += await enqueueOfficePolicyForEmployees(policy, employees);
+  }
+  return queued;
+};
+
+export const enqueueLateArrivalWarning = async (
+  tenantId: string,
+  employeeId: string,
+  attendanceDate: Date,
+) => {
+  const employee = await Employee.findOne({
+    _id: employeeId,
+    tenantId,
+    isActive: true,
+    status: "ACTIVE",
+  })
+    .select("_id name email")
+    .lean();
+  if (!employee?.email?.trim()) return false;
+
+  const {
+    year,
+    month,
+    start: monthStart,
+    end: nextMonthStart,
+  } = getIndiaCalendarMonthRange(attendanceDate);
+  const lateDays = await AttendanceRecord.countDocuments({
+    tenantId,
+    employeeId,
+    date: { $gte: monthStart, $lt: nextMonthStart },
+    lateMinutes: { $gt: 0 },
+  });
+  if (lateDays < 2) return false;
+
+  const monthName = new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    month: "long",
+    year: "numeric",
+  }).format(attendanceDate);
+  const policy = await OfficePolicy.findOne({ tenantId })
+    .select("content")
+    .lean();
+  const policyText = policy?.content
+    ? `\n\nCurrent office policy:\n${policy.content}`
+    : "\n\nPlease contact HR for the current office policy.";
+  const policyHtml = policy?.content
+    ? `<p><strong>Current office policy</strong></p><div>${formatPolicyHtml(policy.content)}</div>`
+    : "<p>Please contact HR for the current office policy.</p>";
+  const dedupeKey = `late-warning-${year}-${String(month).padStart(2, "0")}-${employee._id}`;
+
+  await EmailOutbox.updateOne(
+    { tenantId, dedupeKey },
+    {
+      $setOnInsert: {
+        tenantId,
+        employeeId: employee._id,
+        type: "LATE_WARNING",
+        dedupeKey,
+        recipient: employee.email.trim().toLowerCase(),
+        subject: "Attendance reminder: late arrivals this month",
+        text: `Hello ${employee.name},\n\nOur attendance records show late arrivals on at least two days in ${monthName}. Please check your attendance and assigned shift. If you believe a record is incorrect, contact HR.${policyText}\n\nHansaria Book`,
+        html: `<p>Hello ${escapeHtml(employee.name)},</p><p>Our attendance records show late arrivals on at least two days in ${escapeHtml(monthName)}. Please check your attendance and assigned shift. If you believe a record is incorrect, contact HR.</p>${policyHtml}<p>Hansaria Book</p>`,
+        status: "PENDING",
+        attempts: 0,
+        nextAttemptAt: new Date(),
+      },
+    },
+    { upsert: true },
+  );
+  return true;
+};
+
+const deliver = async (notification) => {
+  try {
+    const attachments = notification.pdfStoragePath
+      ? [
+          {
+            filename: notification.pdfFilename || "office-policy.pdf",
+            content: await downloadOfficePolicyPdf(notification.pdfStoragePath),
+            contentType: "application/pdf",
+          },
+        ]
+      : undefined;
+    await sendEmail({
+      to: notification.recipient,
+      subject: notification.subject,
+      text: notification.text,
+      html: notification.html,
+      ...(attachments && { attachments }),
+    });
+    await EmailOutbox.updateOne(
+      {
+        _id: notification._id,
+        status: "SENDING",
+        leaseId: notification.leaseId,
+      },
+      {
+        $set: { status: "SENT", sentAt: new Date() },
+        $unset: { leaseId: 1, leaseExpiresAt: 1, lastError: 1 },
+      },
+    );
+    return "sent";
+  } catch (error) {
+    const attempts = notification.attempts;
+    const retryDelayMs = Math.min(
+      24 * 60 * 60 * 1000,
+      60 * 1000 * 2 ** Math.min(attempts, 10),
+    );
+    await EmailOutbox.updateOne(
+      {
+        _id: notification._id,
+        status: "SENDING",
+        leaseId: notification.leaseId,
+      },
+      {
+        $set: {
+          status: attempts >= maxAttempts ? "FAILED" : "PENDING",
+          nextAttemptAt: new Date(Date.now() + retryDelayMs),
+          lastError:
+            error instanceof Error
+              ? error.message.slice(0, 1000)
+              : "Email delivery failed",
+        },
+        $unset: { leaseId: 1, leaseExpiresAt: 1 },
+      },
+    );
+    console.error(
+      `Email outbox delivery failed for notification ${notification._id}:`,
+      error,
+    );
+    return attempts >= maxAttempts ? "failed" : "retry";
+  }
+};
+
+export const processPendingEmailOutbox = async () => {
+  const now = new Date();
+  const claimableFilter = {
+    $or: [
+      { status: "PENDING" as const, nextAttemptAt: { $lte: now } },
+      { status: "SENDING" as const, leaseExpiresAt: { $lte: now } },
+    ],
+  };
+  const candidates = await EmailOutbox.find(claimableFilter)
+    .sort({ createdAt: 1 })
+    .limit(emailBatchSize)
+    .select("_id")
+    .lean();
+  if (!candidates.length) return { claimed: 0, sent: 0, failed: 0 };
+
+  const leaseId = randomUUID();
+  await EmailOutbox.updateMany(
+    {
+      _id: { $in: candidates.map((notification) => notification._id) },
+      ...claimableFilter,
+    },
+    {
+      $set: {
+        status: "SENDING",
+        leaseId,
+        leaseExpiresAt: new Date(now.getTime() + leaseDurationMs),
+      },
+      $inc: { attempts: 1 },
+    },
+  );
+  const notifications = await EmailOutbox.find({ leaseId }).lean();
+
+  let sent = 0;
+  let failed = 0;
+  for (let index = 0; index < notifications.length; index += emailConcurrency) {
+    const results = await Promise.all(
+      notifications.slice(index, index + emailConcurrency).map(deliver),
+    );
+    sent += results.filter((result) => result === "sent").length;
+    failed += results.filter((result) => result === "failed").length;
+  }
+  return { claimed: notifications.length, sent, failed };
+};

@@ -1,0 +1,80 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { validateEnvironment } from "./environment";
+
+const environmentKeys = [
+  "NODE_ENV",
+  "EMPLOYEE_PII_ENCRYPTION_KEY",
+  "CORS_ORIGINS",
+  "TRUST_PROXY_HOPS",
+  "PORT",
+  "MONGODB_URI",
+  "DB_NAME",
+  "AUTH_COOKIE_SAME_SITE",
+  "SMTP_HOST",
+  "SMTP_PORT",
+  "SMTP_USER",
+  "SMTP_PASSWORD",
+  "MAIL_FROM",
+  "SMTP_SECURE",
+  "SUPABASE_URL",
+  "SUPABASE_SERVICE_ROLE_KEY",
+  "GOOGLE_CLIENT_ID",
+  "GOOGLE_CLIENT_SECRET",
+  "GOOGLE_OAUTH_REDIRECT_URI",
+  "GOOGLE_TOKEN_ENCRYPTION_KEY",
+];
+
+const withEnvironment = (
+  overrides: Record<string, string>,
+  run: () => void,
+) => {
+  const previous = new Map(
+    environmentKeys.map((key) => [key, process.env[key]]),
+  );
+  for (const key of environmentKeys) delete process.env[key];
+  Object.assign(process.env, {
+    NODE_ENV: "test",
+    EMPLOYEE_PII_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString("base64"),
+    CORS_ORIGINS: "http://localhost:9000",
+    ...overrides,
+  });
+  try {
+    run();
+  } finally {
+    for (const [key, value] of previous) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+};
+
+test("rejects partial Google Calendar credentials without requiring SMTP", () => {
+  withEnvironment(
+    { GOOGLE_CLIENT_ID: "client-id" },
+    () => assert.throws(validateEnvironment, /GOOGLE_CLIENT_ID/),
+  );
+});
+
+test("validates complete Google Calendar configuration independently of SMTP", () => {
+  withEnvironment(
+    {
+      GOOGLE_CLIENT_ID: "client-id",
+      GOOGLE_CLIENT_SECRET: "client-secret",
+      GOOGLE_OAUTH_REDIRECT_URI:
+        "http://localhost:10000/api/calendar/google/callback",
+      GOOGLE_TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 2).toString("base64"),
+    },
+    () => assert.doesNotThrow(validateEnvironment),
+  );
+});
+
+test("allows a callback URL alone when Google Calendar is not enabled", () => {
+  withEnvironment(
+    {
+      GOOGLE_OAUTH_REDIRECT_URI:
+        "http://localhost:10000/api/calendar/google/callback",
+    },
+    () => assert.doesNotThrow(validateEnvironment),
+  );
+});

@@ -1,0 +1,689 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import {
+  ArrowRight,
+  CalendarDays,
+  Clock3,
+  Download,
+  FileText,
+  LifeBuoy,
+  Package,
+  ScanFace,
+  Wallet,
+} from "lucide-react";
+import Button from "../../components/ui/Button";
+import Spinner from "../../components/ui/Spinner";
+import { useAuth } from "../../context/AuthContext";
+import { useVisibleInterval } from "../../hooks/useVisibleInterval";
+import { attendanceService } from "../../services/attendanceService";
+import { api } from "../../services/api";
+import { employeeService } from "../../services/employeeService";
+import { leaveBalanceService } from "../../services/leaveBalanceService";
+import { leaveService } from "../../services/leaveService";
+import { payslipService } from "../../services/payslipService";
+import { salaryStructureService } from "../../services/salaryStructureService";
+import { holidayService } from "../../services/holidayService";
+import { extractErrorMessage } from "../../utils/errorHandler";
+import type {
+  AttendanceRecord,
+  Employee,
+  HolidaySummary,
+  LeaveBalance,
+  LeaveRequest,
+  Payslip,
+  SalaryStructure,
+} from "../../types";
+
+const formatRupees = (amount: number) =>
+  amount.toLocaleString("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0,
+  });
+
+const leaveName = (balance: LeaveBalance) =>
+  typeof balance.leaveTypeId === "string" ? "Leave" : balance.leaveTypeId.name;
+
+const formatJoined = (value?: string) =>
+  value ? new Date(value).toLocaleDateString("en-IN") : "";
+
+interface LookupItem {
+  _id: string;
+  name?: string;
+  title?: string;
+}
+
+const scanMethodLabels: Record<string, string> = {
+  face: "Face scan",
+  mobile: "Mobile",
+  office: "Office",
+  manual: "Manual",
+};
+
+const scanMethod = (record: AttendanceRecord) => {
+  const source = record.punchOutSource ?? record.punchInSource;
+  return source ? (scanMethodLabels[source] ?? source) : "—";
+};
+
+const formatClock = (value?: string) =>
+  value
+    ? new Date(value).toLocaleTimeString("en-IN", {
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "—";
+
+const formatScanDate = (value?: string) =>
+  value
+    ? new Date(value).toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      })
+    : "—";
+
+const scanStatusTone = (status: AttendanceRecord["status"]) => {
+  switch (status) {
+    case "PRESENT":
+      return "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300";
+    case "LATE":
+    case "HALF_DAY":
+      return "bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200";
+    case "ABSENT":
+      return "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300";
+    default:
+      return "bg-primary-50 text-primary-700 dark:bg-night-raised dark:text-ink-soft";
+  }
+};
+
+const employeeShortcuts = [
+  {
+    title: "Scan",
+    description: "Punch in and out with a face scan",
+    path: "/attendance",
+    icon: ScanFace,
+  },
+  {
+    title: "Overtime",
+    description: "Log and track overtime hours",
+    path: "/overtime",
+    icon: Clock3,
+  },
+  {
+    title: "Leave",
+    description: "Apply for time off",
+    path: "/leave/apply",
+    icon: CalendarDays,
+  },
+  {
+    title: "Payslips",
+    description: "View and download payslips",
+    path: "/payslips",
+    icon: FileText,
+  },
+  {
+    title: "Assets",
+    description: "Assets assigned to you",
+    path: "/assets",
+    icon: Package,
+  },
+  {
+    title: "Support",
+    description: "Raise a support request",
+    path: "/support",
+    icon: LifeBuoy,
+  },
+];
+
+const EmployeeDashboard = () => {
+  const { user } = useAuth();
+  const [employee, setEmployee] = useState<Employee | null>(null);
+  const [balances, setBalances] = useState<LeaveBalance[]>([]);
+  const [salary, setSalary] = useState<SalaryStructure | null>(null);
+  const [payslips, setPayslips] = useState<Payslip[]>([]);
+  const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>([]);
+  const [attendance, setAttendance] = useState<AttendanceRecord | null>(null);
+  const [recentScans, setRecentScans] = useState<AttendanceRecord[]>([]);
+  const [holidaySummary, setHolidaySummary] = useState<HolidaySummary | null>(
+    null,
+  );
+  const [loading, setLoading] = useState(true);
+  const [downloadingPayslip, setDownloadingPayslip] = useState(false);
+  const [departmentName, setDepartmentName] = useState("");
+  const [designationName, setDesignationName] = useState("");
+  const [error, setError] = useState("");
+  const attendanceSnapshotRef = useRef<string | null>(null);
+  const attendanceRefreshInProgress = useRef(false);
+
+  useEffect(() => {
+    let isCurrent = true;
+    const loadDashboard = async () => {
+      if (!user?.employeeId) {
+        setLoading(false);
+        return;
+      }
+      setLoading(true);
+      setError("");
+      try {
+        const [
+          employeeData,
+          balanceData,
+          salaryData,
+          payslipData,
+          requestData,
+          attendanceData,
+          holidayData,
+          scanData,
+          departmentLookup,
+          designationLookup,
+        ] = await Promise.all([
+          employeeService.getById(user.employeeId),
+          leaveBalanceService.getAll(),
+          salaryStructureService.getMine(),
+          payslipService.getAll(1, 3),
+          leaveService.getMyRequests(),
+          attendanceService.getTodayRecord(user.employeeId),
+          holidayService.getSummary(),
+          attendanceService.getRecords(1, 6, undefined, user.employeeId),
+          api
+            .get("/api/departments", { params: { page: 1, limit: 100 } })
+            .catch(() => null),
+          api
+            .get("/api/designations", { params: { page: 1, limit: 100 } })
+            .catch(() => null),
+        ]);
+        if (!isCurrent) return;
+        const departments = (departmentLookup?.data?.data?.items ??
+          []) as LookupItem[];
+        const designations = (designationLookup?.data?.data?.items ??
+          []) as LookupItem[];
+        setDepartmentName(
+          departments.find((item) => item._id === employeeData.departmentId)
+            ?.name ?? "",
+        );
+        setDesignationName(
+          designations.find((item) => item._id === employeeData.designationId)
+            ?.title ?? "",
+        );
+        setEmployee(employeeData);
+        setBalances(balanceData.items);
+        setSalary(salaryData);
+        setPayslips(payslipData.items);
+        setLeaveRequests(requestData);
+        setAttendance(attendanceData);
+        attendanceSnapshotRef.current = attendanceData
+          ? [
+              attendanceData._id,
+              attendanceData.punchInTime,
+              attendanceData.punchOutTime,
+              attendanceData.status,
+              attendanceData.locationTrackingConsentAt,
+            ].join("|")
+          : null;
+        setRecentScans(scanData.items);
+        setHolidaySummary(holidayData);
+      } catch (loadError) {
+        if (isCurrent) setError(extractErrorMessage(loadError));
+      } finally {
+        if (isCurrent) setLoading(false);
+      }
+    };
+    void loadDashboard();
+    return () => {
+      isCurrent = false;
+    };
+  }, [user?.employeeId]);
+
+  const refreshAttendance = useCallback(async () => {
+    const employeeId = user?.employeeId;
+    if (
+      !employeeId ||
+      document.visibilityState !== "visible" ||
+      attendanceRefreshInProgress.current
+    ) {
+      return;
+    }
+    attendanceRefreshInProgress.current = true;
+    try {
+      const currentRecord = await attendanceService.getTodayRecord(employeeId);
+      const signature = currentRecord
+        ? [
+            currentRecord._id,
+            currentRecord.punchInTime,
+            currentRecord.punchOutTime,
+            currentRecord.status,
+            currentRecord.locationTrackingConsentAt,
+          ].join("|")
+        : null;
+      if (signature !== attendanceSnapshotRef.current) {
+        attendanceSnapshotRef.current = signature;
+        setAttendance(currentRecord);
+        if (currentRecord) {
+          setRecentScans((current) => [
+            currentRecord,
+            ...current.filter((record) => record._id !== currentRecord._id),
+          ].slice(0, 6));
+        }
+        window.dispatchEvent(new Event("attendance:record-updated"));
+      }
+    } catch (loadError) {
+      setError(extractErrorMessage(loadError));
+    } finally {
+      attendanceRefreshInProgress.current = false;
+    }
+  }, [user?.employeeId]);
+
+  useVisibleInterval(() => {
+    void refreshAttendance();
+  }, 30_000);
+
+  const downloadLatestPayslip = async () => {
+    const payslip = payslips[0];
+    if (!payslip) return;
+    setDownloadingPayslip(true);
+    setError("");
+    try {
+      await payslipService.downloadPdf(payslip._id);
+    } catch (downloadError) {
+      setError(extractErrorMessage(downloadError));
+    } finally {
+      setDownloadingPayslip(false);
+    }
+  };
+
+  const latestPayslip = payslips[0];
+  const salaryDeduction = salary
+    ? Number(salary.pfDeduction || 0) +
+      Number(salary.esiDeduction || 0) +
+      Number(salary.ptDeduction || 0)
+    : 0;
+  const estimatedNet = salary ? salary.grossSalary - salaryDeduction : null;
+  const attendanceStatus = attendance?.punchOutTime
+    ? "Day complete"
+    : attendance?.punchInTime
+      ? "Punched in"
+      : "Not punched in";
+  const recentLeaves = leaveRequests.slice(0, 3);
+  const profileRows: Array<[string, string]> = employee
+    ? ([
+        ["Employee code", employee.employeeCode],
+        ["Designation", designationName],
+        ["Department", departmentName],
+        ["Employment type", employee.employmentType?.replace("_", " ") ?? ""],
+        ["Status", employee.status],
+        ["Joined", formatJoined(employee.joiningDate)],
+        ["Mobile", employee.mobile],
+        ["Email", employee.email ?? ""],
+        ["UAN", employee.pfUan ?? ""],
+        ["ESI number", employee.esicNumber ?? ""],
+      ] as Array<[string, string]>).filter(([, value]) => Boolean(value))
+    : [];
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-6 pb-4">
+      <header className="flex flex-col gap-4 rounded-3xl bg-primary-900 px-5 py-6 text-white shadow-soft sm:flex-row sm:items-end sm:justify-between sm:px-7">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-secondary-200">
+            Hansaria Book · Employee attendance
+          </p>
+          <h1 className="mt-2 font-heading text-3xl font-semibold text-white sm:text-4xl">
+            Welcome, {user?.name}
+          </h1>
+          <p className="mt-2 text-sm text-primary-100">
+            {new Date().toLocaleDateString("en-IN", {
+              weekday: "long",
+              year: "numeric",
+              month: "long",
+              day: "numeric",
+            })}
+          </p>
+        </div>
+        {employee && (
+          <p className="rounded-xl bg-white/10 px-3 py-2 text-sm text-primary-50">
+            {employee.employeeCode}
+          </p>
+        )}
+      </header>
+
+      {loading ? (
+        <div className="flex min-h-44 items-center justify-center">
+          <Spinner size="lg" />
+        </div>
+      ) : error ? (
+        <div className="alert-error" role="alert">
+          {error}
+        </div>
+      ) : !user?.employeeId ? (
+        <div className="surface p-5 text-sm text-primary-700 dark:text-ink-soft">
+          Your account is not linked to an employee profile yet. Contact HR to
+          enable your employee services.
+        </div>
+      ) : (
+        <>
+          {employee && profileRows.length > 0 && (
+            <section className="surface p-5 sm:p-6" aria-label="Your details">
+              <h2 className="font-heading text-xl font-semibold text-primary-900 dark:text-ink">
+                Your details
+              </h2>
+              <dl className="mt-4 grid grid-cols-2 gap-4 text-sm sm:grid-cols-3 lg:grid-cols-5">
+                {profileRows.map(([label, value]) => (
+                  <div key={label} className="min-w-0">
+                    <dt className="text-primary-500 dark:text-ink-muted">
+                      {label}
+                    </dt>
+                    <dd className="mt-1 truncate font-medium text-primary-900 dark:text-ink">
+                      {value}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          )}
+
+          <section aria-label="Quick access" className="space-y-3">
+            <h2 className="page-kicker">Quick access</h2>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+              {employeeShortcuts.map((item) => (
+                <Link
+                  key={item.path}
+                  to={item.path}
+                  className="surface group flex flex-col gap-3 p-4 transition duration-200 hover:-translate-y-0.5 hover:border-secondary-400 active:scale-95"
+                >
+                  <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-50 text-primary-700 transition-colors duration-200 group-hover:bg-primary-900 group-hover:text-secondary-200 dark:bg-night-panel dark:text-ink-soft dark:group-hover:bg-primary-600 dark:group-hover:text-secondary-100">
+                    <item.icon className="h-6 w-6" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold text-primary-900 dark:text-ink">
+                      {item.title}
+                    </span>
+                    <span className="mt-0.5 block text-xs leading-snug text-primary-500 dark:text-ink-muted">
+                      {item.description}
+                    </span>
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </section>
+
+          <section
+            className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5"
+            aria-label="Employee overview"
+          >
+            <Link
+              to="/attendance"
+              className="surface flex min-h-32 flex-col justify-between p-4 transition hover:-translate-y-0.5"
+            >
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-50 text-primary-700 dark:bg-night-panel dark:text-ink-soft">
+                <Clock3 className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <span>
+                <span className="block text-xs text-primary-500 dark:text-ink-muted">
+                  Today
+                </span>
+                <strong className="mt-1 block text-base text-primary-900 dark:text-ink">
+                  {attendanceStatus}
+                </strong>
+              </span>
+            </Link>
+            <Link
+              to="/leave/apply"
+              className="surface flex min-h-32 flex-col justify-between p-4 transition hover:-translate-y-0.5"
+            >
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-secondary-100 text-secondary-700 dark:bg-night-raised dark:text-secondary-300">
+                <CalendarDays className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <span>
+                <span className="block text-xs text-primary-500 dark:text-ink-muted">
+                  Available leave
+                </span>
+                <strong className="mt-1 block text-base text-primary-900 dark:text-ink">
+                  {balances.reduce(
+                    (total, balance) => total + balance.remaining,
+                    0,
+                  )}{" "}
+                  days
+                </strong>
+              </span>
+            </Link>
+            <article className="surface flex min-h-32 flex-col justify-between p-4">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                <CalendarDays className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <span>
+                <span className="block text-xs text-primary-500 dark:text-ink-muted">
+                  Holidays remaining ·{" "}
+                  {holidaySummary?.year ?? new Date().getFullYear()}
+                </span>
+                <strong className="mt-1 block text-base text-primary-900 dark:text-ink">
+                  {holidaySummary?.remainingCount ?? "—"}
+                </strong>
+              </span>
+            </article>
+            <article className="surface flex min-h-32 flex-col justify-between p-4">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+                <Wallet className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <span>
+                <span className="block text-xs text-primary-500 dark:text-ink-muted">
+                  Estimated monthly take-home
+                </span>
+                <strong className="mt-1 block text-base text-primary-900 dark:text-ink">
+                  {estimatedNet === null
+                    ? "Not available"
+                    : formatRupees(estimatedNet)}
+                </strong>
+              </span>
+            </article>
+            <article className="surface flex min-h-32 flex-col justify-between p-4">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-secondary-50 text-secondary-700 dark:bg-night-raised dark:text-secondary-300">
+                <FileText className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <span>
+                <span className="block text-xs text-primary-500 dark:text-ink-muted">
+                  Latest net salary
+                </span>
+                <strong className="mt-1 block text-base text-primary-900 dark:text-ink">
+                  {latestPayslip
+                    ? formatRupees(latestPayslip.netSalary)
+                    : "No payslip yet"}
+                </strong>
+              </span>
+            </article>
+          </section>
+
+          <section className="surface p-5 sm:p-6" aria-label="Scan details">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="page-kicker">Biometric</p>
+                <h2 className="mt-1 font-heading text-2xl font-semibold text-primary-900 dark:text-ink">
+                  Scan details
+                </h2>
+              </div>
+              <Link
+                to="/attendance"
+                className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-primary-700 hover:text-primary-900 dark:text-ink-soft dark:hover:text-ink"
+              >
+                Open scan <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </div>
+            {recentScans.length ? (
+              <ul className="mt-4 divide-y divide-primary-100 dark:divide-night-line">
+                {recentScans.map((scan) => (
+                  <li
+                    key={scan._id}
+                    className="flex flex-wrap items-center justify-between gap-3 py-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-primary-900 dark:text-ink">
+                        {formatScanDate(scan.date)}
+                      </p>
+                      <p className="mt-1 text-xs text-primary-500 dark:text-ink-muted">
+                        In {formatClock(scan.punchInTime)} · Out{" "}
+                        {formatClock(scan.punchOutTime)} · {scanMethod(scan)}
+                      </p>
+                    </div>
+                    <span
+                      className={`rounded-full px-2.5 py-1 text-xs font-semibold ${scanStatusTone(
+                        scan.status,
+                      )}`}
+                    >
+                      {scan.status.replace("_", " ")}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-4 rounded-xl bg-primary-50 p-4 text-sm text-primary-600 dark:bg-night-raised dark:text-ink-muted">
+                No attendance scans recorded yet.
+              </p>
+            )}
+          </section>
+
+          <section className="grid gap-4 lg:grid-cols-2">
+            <article className="surface p-5 sm:p-6">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="page-kicker">Leave</p>
+                  <h2 className="mt-1 font-heading text-2xl font-semibold text-primary-900 dark:text-ink">
+                    Your balances
+                  </h2>
+                </div>
+                <Link
+                  to="/leave/apply"
+                  className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-primary-700 hover:text-primary-900 dark:text-ink-soft dark:hover:text-ink"
+                >
+                  Apply <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              </div>
+              {balances.length ? (
+                <ul className="mt-4 divide-y divide-primary-100 dark:divide-night-line">
+                  {balances.map((balance) => (
+                    <li
+                      key={balance._id}
+                      className="flex items-center justify-between gap-3 py-3"
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-medium text-primary-900 dark:text-ink">
+                          {leaveName(balance)}
+                        </span>
+                        <span className="text-xs text-primary-500 dark:text-ink-muted">
+                          {balance.used} used of {balance.allotted} days
+                        </span>
+                      </span>
+                      <strong className="shrink-0 rounded-lg bg-primary-50 px-3 py-1.5 text-sm text-primary-800 dark:bg-night-panel dark:text-ink-soft">
+                        {balance.remaining} left
+                      </strong>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-4 rounded-xl bg-primary-50 p-4 text-sm text-primary-600 dark:bg-night-raised dark:text-ink-muted">
+                  No leave balances are available for this year yet.
+                </p>
+              )}
+              <h3 className="mt-5 border-t border-primary-100 pt-4 text-sm font-semibold text-primary-900 dark:border-night-line dark:text-ink">
+                Recent leave requests
+              </h3>
+              {recentLeaves.length ? (
+                <ul className="mt-2 space-y-2">
+                  {recentLeaves.map((request) => (
+                    <li
+                      key={request._id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/70 px-3 py-2 text-sm dark:bg-night-panel/80"
+                    >
+                      <span className="text-primary-700 dark:text-ink-soft">
+                        {new Date(request.startDate).toLocaleDateString()} –{" "}
+                        {new Date(request.endDate).toLocaleDateString()}
+                      </span>
+                      <span className="rounded-full bg-primary-50 px-2.5 py-1 text-xs font-medium text-primary-800 dark:bg-night-panel dark:text-ink-soft">
+                        {request.status}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-2 text-sm text-primary-500 dark:text-ink-muted">
+                  Your leave requests will appear here.
+                </p>
+              )}
+            </article>
+
+            <article className="surface p-5 sm:p-6">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="page-kicker">Compensation</p>
+                  <h2 className="mt-1 font-heading text-2xl font-semibold text-primary-900 dark:text-ink">
+                    Salary and payslips
+                  </h2>
+                </div>
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-secondary-50 text-secondary-700 dark:bg-night-raised dark:text-secondary-300">
+                  <FileText className="h-5 w-5" aria-hidden="true" />
+                </span>
+              </div>
+              {salary && (
+                <dl className="mt-4 space-y-3 rounded-xl bg-white/70 p-4 text-sm dark:bg-night-panel/80">
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-primary-600 dark:text-ink-muted">
+                      Monthly gross
+                    </dt>
+                    <dd className="font-semibold tabular-nums text-primary-900 dark:text-ink">
+                      {formatRupees(salary.grossSalary)}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-primary-600 dark:text-ink-muted">
+                      Estimated deductions
+                    </dt>
+                    <dd className="font-medium tabular-nums text-primary-900 dark:text-ink">
+                      {formatRupees(salaryDeduction)}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-3 border-t border-primary-100 pt-3 dark:border-night-line">
+                    <dt className="font-medium text-primary-800 dark:text-ink-soft">
+                      Estimated take-home
+                    </dt>
+                    <dd className="font-semibold tabular-nums text-primary-900 dark:text-ink">
+                      {formatRupees(estimatedNet ?? 0)}
+                    </dd>
+                  </div>
+                </dl>
+              )}
+              {latestPayslip ? (
+                <div className="mt-4 rounded-xl border border-primary-100 p-4 dark:border-night-line">
+                  <p className="text-xs text-primary-500 dark:text-ink-muted">
+                    Latest payslip · issued{" "}
+                    {new Date(latestPayslip.createdAt).toLocaleDateString()}
+                  </p>
+                  <p className="mt-1 text-xl font-semibold tabular-nums text-primary-900 dark:text-ink">
+                    {formatRupees(latestPayslip.netSalary)}
+                  </p>
+                  <Button
+                    className="mt-3 min-h-11 w-full sm:w-auto"
+                    onClick={() => void downloadLatestPayslip()}
+                    isLoading={downloadingPayslip}
+                  >
+                    <Download className="h-4 w-4" aria-hidden="true" /> Download
+                    PDF
+                  </Button>
+                </div>
+              ) : (
+                <p className="mt-4 rounded-xl bg-primary-50 p-4 text-sm text-primary-600 dark:bg-night-raised dark:text-ink-muted">
+                  No payslip has been issued yet.
+                </p>
+              )}
+              <Link
+                to="/payslips"
+                className="mt-4 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary-700 hover:text-primary-900 dark:text-ink-soft dark:hover:text-ink"
+              >
+                All payslips{" "}
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </article>
+          </section>
+        </>
+      )}
+    </div>
+  );
+};
+
+export default EmployeeDashboard;

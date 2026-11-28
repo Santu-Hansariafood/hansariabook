@@ -1,0 +1,730 @@
+import mongoose from "mongoose";
+import AssetItem from "../models/AssetItem";
+import AssetRequest from "../models/AssetRequest";
+import Employee from "../models/Employee";
+import { sendEmail } from "../services/emailService";
+import {
+  readAssetName,
+  readAssetRequestInput,
+  readAssetStockInput,
+  readAssetUpdateInput,
+} from "../utils/assetValidation";
+import { readPagination } from "../utils/pagination";
+
+const getAssetKey = (value: string) => value.toLocaleLowerCase("en");
+
+const getEmployeeOrThrow = async (tenantId, employeeId: string) => {
+  const employee = await Employee.findOne({
+    _id: employeeId,
+    tenantId,
+    isActive: true,
+    status: "ACTIVE",
+  });
+  if (!employee) {
+    throw {
+      statusCode: 400,
+      message: "Select an active employee in your workspace",
+    };
+  }
+  if (!employee.email?.trim()) {
+    throw {
+      statusCode: 409,
+      message: "Add an email address to the employee profile before assigning an asset",
+    };
+  }
+  return employee;
+};
+
+const formatIssueDate = (date: Date) =>
+  new Intl.DateTimeFormat("en-IN", {
+    dateStyle: "long",
+    timeZone: "Asia/Kolkata",
+  }).format(date);
+
+const createAssignmentEmail = (asset, employee) => ({
+  to: employee.email.trim(),
+  subject: `Asset assigned: ${asset.assetName}`,
+  text: [
+    `Hello ${employee.name},`,
+    "",
+    `The following asset has been assigned to you: ${asset.assetName}.`,
+    `Asset tag: ${asset.assetTag}`,
+    `Issue date: ${formatIssueDate(asset.issuedAt)}`,
+    "",
+    "Regards,",
+    "HR",
+  ].join("\n"),
+});
+
+const createAssignmentEmailPreview = (asset, employee) => ({
+  assetId: String(asset._id),
+  ...(asset.emailSentAt && { emailSentAt: asset.emailSentAt }),
+  ...createAssignmentEmail(asset, employee),
+});
+
+const sendAssignmentEmail = async (asset, employee) => {
+  const message = createAssignmentEmail(asset, employee);
+  try {
+    await sendEmail(message);
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Email delivery failed";
+    await AssetItem.updateOne(
+      { _id: asset._id, tenantId: asset.tenantId },
+      { $set: { emailLastError: message.slice(0, 1000) } },
+    );
+    console.error(`Asset assignment email failed for asset ${asset._id}:`, error);
+    return false;
+  }
+
+  await AssetItem.updateOne(
+    { _id: asset._id, tenantId: asset.tenantId },
+    { $set: { emailSentAt: new Date() }, $unset: { emailLastError: 1 } },
+  );
+  return true;
+};
+
+const populateAsset = (query) =>
+  query.populate({ path: "employeeId", select: "name employeeCode email" });
+
+export const listAssets = async (req, res) => {
+  const { page, limit, offset } = readPagination(req.query);
+  const filter = { tenantId: req.user.tenantId };
+  if (req.query.status !== undefined) {
+    const status =
+      typeof req.query.status === "string"
+        ? req.query.status.toUpperCase()
+        : "";
+    if (!["AVAILABLE", "ASSIGNED", "RETIRED"].includes(status)) {
+      throw {
+        statusCode: 400,
+        message: "Status must be AVAILABLE, ASSIGNED, or RETIRED",
+      };
+    }
+    Object.assign(filter, { status });
+  }
+
+  const [items, total] = await Promise.all([
+    populateAsset(AssetItem.find(filter))
+      .sort({ createdAt: -1 })
+      .skip(offset)
+      .limit(limit)
+      .lean(),
+    AssetItem.countDocuments(filter),
+  ]);
+  res.status(200).json({
+    success: true,
+    data: {
+      items,
+      pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    },
+  });
+};
+
+export const listMyAssets = async (req, res) => {
+  const employeeId = req.user.employeeId;
+  if (!employeeId) {
+    throw {
+      statusCode: 403,
+      message: "Your account is not linked to an employee profile",
+    };
+  }
+  const { page, limit, offset } = readPagination(req.query);
+  const filter = {
+    tenantId: req.user.tenantId,
+    employeeId,
+    status: "ASSIGNED" as const,
+  };
+  const [items, total] = await Promise.all([
+    AssetItem.find(filter)
+      .sort({ issuedAt: -1 })
+      .skip(offset)
+      .limit(limit)
+      .lean(),
+    AssetItem.countDocuments(filter),
+  ]);
+  res.status(200).json({
+    success: true,
+    data: {
+      items,
+      pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    },
+  });
+};
+
+export const getAvailableStock = async (req, res) => {
+  const items = await AssetItem.aggregate([
+    {
+      $match: {
+        tenantId: new mongoose.Types.ObjectId(req.user.tenantId),
+        status: "AVAILABLE",
+      },
+    },
+    {
+      $group: {
+        _id: {
+          assetKey: "$assetKey",
+          assetName: "$assetName",
+          category: "$category",
+        },
+        available: { $sum: 1 },
+      },
+    },
+    { $sort: { "_id.assetName": 1, "_id.category": 1 } },
+    {
+      $project: {
+        _id: 0,
+        assetKey: "$_id.assetKey",
+        assetName: "$_id.assetName",
+        category: "$_id.category",
+        available: 1,
+      },
+    },
+  ]);
+  res.status(200).json({ success: true, data: { items } });
+};
+
+export const getAssetCategories = async (req, res) => {
+  const categories = await AssetItem.distinct("category", {
+    tenantId: req.user.tenantId,
+  });
+  res.status(200).json({
+    success: true,
+    data: { items: categories.sort((left, right) => left.localeCompare(right)) },
+  });
+};
+
+export const createAssetStock = async (req, res) => {
+  const { assetName, category, quantity } = readAssetStockInput(req.body);
+
+  const assetKey = getAssetKey(assetName);
+  const items = await AssetItem.insertMany(
+    Array.from({ length: quantity }, () => ({
+      tenantId: req.user.tenantId,
+      assetName,
+      assetKey,
+      category,
+      assetTag: `AST-${new mongoose.Types.ObjectId().toString().toUpperCase()}`,
+      status: "AVAILABLE",
+      createdBy: req.user.userId,
+    })),
+  );
+  res.status(201).json({
+    success: true,
+    data: { added: items.length, items },
+    message: `${items.length} asset${items.length === 1 ? "" : "s"} added to stock`,
+  });
+};
+
+export const updateAsset = async (req, res) => {
+  const { assetName, assetKey, category } = readAssetUpdateInput(req.body);
+  const asset = await AssetItem.findOneAndUpdate(
+    {
+      _id: req.params.id,
+      tenantId: req.user.tenantId,
+      status: { $in: ["AVAILABLE", "ASSIGNED"] },
+    },
+    { $set: { assetName, assetKey, category, updatedBy: req.user.userId } },
+    { new: true, runValidators: true },
+  );
+  if (!asset) {
+    throw {
+      statusCode: 404,
+      message: "Editable asset not found in this workspace",
+    };
+  }
+  res.status(200).json({ success: true, data: asset });
+};
+
+export const deleteAvailableAsset = async (req, res) => {
+  const asset = await AssetItem.findOneAndDelete({
+    _id: req.params.id,
+    tenantId: req.user.tenantId,
+    status: "AVAILABLE",
+  });
+  if (!asset) {
+    const existing = await AssetItem.findOne({
+      _id: req.params.id,
+      tenantId: req.user.tenantId,
+    }).select("status");
+    if (!existing) {
+      throw { statusCode: 404, message: "Asset not found in this workspace" };
+    }
+    throw {
+      statusCode: 409,
+      message: "Only available stock can be deleted; assigned assets must be retired",
+    };
+  }
+  res.status(200).json({ success: true, message: "Asset removed from stock" });
+};
+
+export const retireAssignedAsset = async (req, res) => {
+  const asset = await AssetItem.findOneAndUpdate(
+    {
+      _id: req.params.id,
+      tenantId: req.user.tenantId,
+      status: "ASSIGNED",
+    },
+    { $set: { status: "RETIRED", updatedBy: req.user.userId } },
+    { new: true, runValidators: true },
+  );
+  if (!asset) {
+    throw {
+      statusCode: 409,
+      message: "Only an assigned asset can be retired",
+    };
+  }
+  res.status(200).json({ success: true, data: asset });
+};
+
+export const assignAsset = async (req, res) => {
+  const employeeId =
+    typeof req.body?.employeeId === "string" ? req.body.employeeId : "";
+  const assetName = readAssetName(req.body?.assetName);
+  const category =
+    typeof req.body?.category === "string" ? req.body.category.trim() : "";
+  if (!employeeId) {
+    throw { statusCode: 400, message: "employeeId is required" };
+  }
+  if (!category || category.length > 80) {
+    throw { statusCode: 400, message: "A valid asset category is required" };
+  }
+  const employee = await getEmployeeOrThrow(req.user.tenantId, employeeId);
+  const issuedAt = new Date();
+  const asset = await AssetItem.findOneAndUpdate(
+    {
+      tenantId: req.user.tenantId,
+      assetKey: getAssetKey(assetName),
+      category,
+      status: "AVAILABLE",
+    },
+    {
+      $set: {
+        status: "ASSIGNED",
+        employeeId: employee._id,
+        issuedAt,
+        issuedBy: req.user.userId,
+        updatedBy: req.user.userId,
+      },
+      $unset: { emailSentAt: 1, emailLastError: 1 },
+    },
+    { new: true, sort: { createdAt: 1 }, runValidators: true },
+  );
+  if (!asset) {
+    throw {
+      statusCode: 409,
+      message: "This stock item is no longer available to assign",
+    };
+  }
+
+  const assetDetails = {
+    ...asset.toObject(),
+    employeeId: {
+      _id: employee._id,
+      name: employee.name,
+      employeeCode: employee.employeeCode,
+      email: employee.email,
+    },
+  };
+  res.status(200).json({
+    success: true,
+    data: {
+      asset: assetDetails,
+      emailPreview: createAssignmentEmailPreview(asset, employee),
+    },
+    message: "Asset assigned. Review the notification before sending.",
+  });
+};
+
+export const getAssetEmailPreview = async (req, res) => {
+  const asset = await AssetItem.findOne({
+    _id: req.params.id,
+    tenantId: req.user.tenantId,
+    status: "ASSIGNED",
+  });
+  if (!asset?.employeeId) {
+    throw { statusCode: 404, message: "Assigned asset not found" };
+  }
+  const employee = await Employee.findOne({
+    _id: asset.employeeId,
+    tenantId: req.user.tenantId,
+  });
+  if (!employee?.email?.trim()) {
+    throw {
+      statusCode: 409,
+      message: "Add an email address to the employee profile before sending",
+    };
+  }
+  res.status(200).json({
+    success: true,
+    data: { emailPreview: createAssignmentEmailPreview(asset, employee) },
+  });
+};
+
+export const resendAssetEmail = async (req, res) => {
+  const asset = await AssetItem.findOne({
+    _id: req.params.id,
+    tenantId: req.user.tenantId,
+    status: "ASSIGNED",
+  });
+  if (!asset?.employeeId) {
+    throw { statusCode: 404, message: "Assigned asset not found" };
+  }
+  const employee = await Employee.findOne({
+    _id: asset.employeeId,
+    tenantId: req.user.tenantId,
+  });
+  if (!employee?.email?.trim()) {
+    throw {
+      statusCode: 409,
+      message: "Add an email address to the employee profile before sending",
+    };
+  }
+  const emailSent = await sendAssignmentEmail(asset, employee);
+  if (!emailSent) {
+    throw {
+      statusCode: 502,
+      message: "Asset is assigned, but the notification email could not be sent",
+    };
+  }
+  res.status(200).json({
+    success: true,
+    message: `Asset notification emailed to ${employee.email.trim()}`,
+  });
+};
+
+export const listAssetRequests = async (req, res) => {
+  const { page, limit, offset } = readPagination(req.query);
+  const isEmployee = req.user.role === "employee";
+  if (isEmployee && !req.user.employeeId) {
+    throw {
+      statusCode: 403,
+      message: "Your account is not linked to an employee profile",
+    };
+  }
+  const filter = {
+    tenantId: req.user.tenantId,
+    ...(isEmployee && { employeeId: req.user.employeeId }),
+    ...(typeof req.query.status === "string" && {
+      status: req.query.status.toUpperCase(),
+    }),
+  };
+  if (
+    filter.status &&
+    !["PENDING", "PROCESSING", "APPROVED", "REJECTED"].includes(filter.status)
+  ) {
+    throw {
+      statusCode: 400,
+      message: "Status must be PENDING, APPROVED, or REJECTED",
+    };
+  }
+  const [items, total] = await Promise.all([
+    AssetRequest.find(filter)
+      .populate({ path: "employeeId", select: "name employeeCode" })
+      .populate({ path: "existingAssetId", select: "assetName assetTag" })
+      .populate({ path: "assignedAssetId", select: "assetName assetTag" })
+      .sort({ createdAt: -1 })
+      .skip(offset)
+      .limit(limit)
+      .lean(),
+    AssetRequest.countDocuments(filter),
+  ]);
+  res.status(200).json({
+    success: true,
+    data: {
+      items,
+      pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    },
+  });
+};
+
+export const createAssetRequest = async (req, res) => {
+  if (req.user.role !== "employee" || !req.user.employeeId) {
+    throw {
+      statusCode: 403,
+      message: "Only employees with a linked profile can request assets",
+    };
+  }
+  const { requestType, assetName, category, reason, existingAssetId } =
+    readAssetRequestInput(req.body);
+
+  const request: {
+    tenantId: string;
+    employeeId: string;
+    requestType: "NEW" | "REPLACEMENT";
+    assetName: string;
+    assetKey: string;
+    category: string;
+    reason: string;
+    createdBy: string;
+    existingAssetId?: mongoose.Types.ObjectId;
+  } = {
+    tenantId: req.user.tenantId,
+    employeeId: req.user.employeeId,
+    requestType,
+    assetName,
+    assetKey: getAssetKey(assetName),
+    category,
+    reason,
+    createdBy: req.user.userId,
+  };
+  if (requestType === "REPLACEMENT") {
+    const existingAsset = await AssetItem.findOne({
+      _id: existingAssetId,
+      tenantId: req.user.tenantId,
+      employeeId: req.user.employeeId,
+      status: "ASSIGNED",
+    });
+    if (!existingAsset) {
+      throw {
+        statusCode: 400,
+        message: "Select an asset currently assigned to you",
+      };
+    }
+    request.existingAssetId = existingAsset._id;
+  }
+  const created = await AssetRequest.create(request);
+  res.status(201).json({ success: true, data: created });
+};
+
+export const reviewAssetRequest = async (req, res) => {
+  const decision =
+    typeof req.body?.decision === "string"
+      ? req.body.decision.toUpperCase()
+      : "";
+  const reviewNote =
+    typeof req.body?.reviewNote === "string" ? req.body.reviewNote.trim() : "";
+  if (!["APPROVE", "REJECT"].includes(decision)) {
+    throw { statusCode: 400, message: "Decision must be APPROVE or REJECT" };
+  }
+  if (reviewNote.length > 1000) {
+    throw {
+      statusCode: 400,
+      message: "Review note must be 1000 characters or fewer",
+    };
+  }
+
+  if (decision === "REJECT") {
+    const rejected = await AssetRequest.findOneAndUpdate(
+      {
+        _id: req.params.id,
+        tenantId: req.user.tenantId,
+        status: "PENDING",
+      },
+      {
+        $set: {
+          status: "REJECTED",
+          reviewedBy: req.user.userId,
+          reviewedAt: new Date(),
+          reviewNote,
+        },
+      },
+      { new: true },
+    );
+    if (!rejected) {
+      throw {
+        statusCode: 409,
+        message: "This request was already reviewed or is not available",
+      };
+    }
+    res.status(200).json({ success: true, data: rejected });
+    return;
+  }
+
+  const request = await AssetRequest.findOneAndUpdate(
+    {
+      _id: req.params.id,
+      tenantId: req.user.tenantId,
+      status: "PENDING",
+    },
+    { $set: { status: "PROCESSING" } },
+    { new: true },
+  );
+  if (!request) {
+    throw {
+      statusCode: 409,
+      message: "This request was already reviewed or is not available",
+    };
+  }
+
+  let assignedAsset = null;
+  let returnedAsset = null;
+  let returnedAssetWasReleased = false;
+  let approvedRequest = null;
+  let employee = null;
+  const issuedAt = new Date();
+  try {
+    employee = await getEmployeeOrThrow(
+      req.user.tenantId,
+      request.employeeId.toString(),
+    );
+    if (request.requestType === "REPLACEMENT") {
+      returnedAsset = await AssetItem.findOne({
+        _id: request.existingAssetId,
+        tenantId: req.user.tenantId,
+        employeeId: request.employeeId,
+        status: "ASSIGNED",
+      }).lean();
+      if (!returnedAsset) {
+        throw {
+          statusCode: 409,
+          message: "The asset to replace is no longer assigned to this employee",
+        };
+      }
+    }
+
+    assignedAsset = await AssetItem.findOneAndUpdate(
+      {
+        tenantId: req.user.tenantId,
+        assetKey: request.assetKey,
+        ...(request.category && { category: request.category }),
+        status: "AVAILABLE",
+      },
+      {
+        $set: {
+          status: "ASSIGNED",
+          employeeId: request.employeeId,
+          issuedAt,
+          issuedBy: req.user.userId,
+          updatedBy: req.user.userId,
+        },
+        $unset: { emailSentAt: 1, emailLastError: 1 },
+      },
+      { new: true, sort: { createdAt: 1 } },
+    );
+    if (!assignedAsset) {
+      throw {
+        statusCode: 409,
+        message: "No available stock matches this asset request",
+      };
+    }
+
+    if (returnedAsset) {
+      const returnResult = await AssetItem.updateOne(
+        {
+          _id: returnedAsset._id,
+          tenantId: req.user.tenantId,
+          employeeId: request.employeeId,
+          status: "ASSIGNED",
+        },
+        {
+          $set: { status: "AVAILABLE", updatedBy: req.user.userId },
+          $unset: {
+            employeeId: 1,
+            issuedAt: 1,
+            issuedBy: 1,
+            emailSentAt: 1,
+            emailLastError: 1,
+          },
+        },
+      );
+      if (returnResult.modifiedCount !== 1) {
+        throw {
+          statusCode: 409,
+          message: "The asset to replace changed while this request was being processed",
+        };
+      }
+      returnedAssetWasReleased = true;
+    }
+
+    const approved = await AssetRequest.findOneAndUpdate(
+      {
+        _id: request._id,
+        tenantId: req.user.tenantId,
+        status: "PROCESSING",
+      },
+      {
+        $set: {
+          status: "APPROVED",
+          assignedAssetId: assignedAsset._id,
+          reviewedBy: req.user.userId,
+          reviewedAt: new Date(),
+          reviewNote,
+        },
+      },
+      { new: true },
+    );
+    if (!approved) {
+      throw new Error("Asset request approval could not be finalized");
+    }
+    approvedRequest = approved;
+  } catch (error) {
+    let rollbackFailed = false;
+    if (assignedAsset) {
+      const rollback = await AssetItem.updateOne(
+        {
+          _id: assignedAsset._id,
+          tenantId: req.user.tenantId,
+          employeeId: request.employeeId,
+          status: "ASSIGNED",
+          issuedAt,
+        },
+        {
+          $set: { status: "AVAILABLE", updatedBy: req.user.userId },
+          $unset: {
+            employeeId: 1,
+            issuedAt: 1,
+            issuedBy: 1,
+            emailSentAt: 1,
+            emailLastError: 1,
+          },
+        },
+      );
+      rollbackFailed ||= rollback.modifiedCount !== 1;
+    }
+    if (returnedAssetWasReleased && returnedAsset && assignedAsset) {
+      const restore = await AssetItem.updateOne(
+        {
+          _id: returnedAsset._id,
+          tenantId: req.user.tenantId,
+          status: "AVAILABLE",
+          employeeId: { $exists: false },
+        },
+        {
+          $set: {
+            status: "ASSIGNED",
+            employeeId: request.employeeId,
+            issuedAt: returnedAsset.issuedAt,
+            issuedBy: returnedAsset.issuedBy,
+            updatedBy: req.user.userId,
+            ...(returnedAsset.emailSentAt && {
+              emailSentAt: returnedAsset.emailSentAt,
+            }),
+            ...(returnedAsset.emailLastError && {
+              emailLastError: returnedAsset.emailLastError,
+            }),
+          },
+        },
+      );
+      rollbackFailed ||= restore.modifiedCount !== 1;
+    }
+    const reset = await AssetRequest.updateOne(
+      {
+        _id: request._id,
+        tenantId: req.user.tenantId,
+        status: "PROCESSING",
+      },
+      { $set: { status: "PENDING" } },
+    );
+    rollbackFailed ||= reset.modifiedCount !== 1;
+    if (rollbackFailed) {
+      console.error(
+        `Asset request rollback failed for request ${request._id}`,
+        error,
+      );
+      throw {
+        statusCode: 500,
+        message:
+          "Asset request processing failed and inventory needs administrator review",
+      };
+    }
+    throw error;
+  }
+
+  const emailPreview = createAssignmentEmailPreview(assignedAsset, employee);
+  res.status(200).json({
+    success: true,
+    data: { request: approvedRequest, asset: assignedAsset, emailPreview },
+    message: "Request approved and asset issued. Review the notification before sending.",
+  });
+};

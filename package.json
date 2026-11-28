@@ -1,0 +1,11 @@
+{
+  "name": "developereye",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently --kill-others --names backend,frontend --prefix-colors blue,green \"npm --prefix backend run dev\" \"npm --prefix eagaleye run dev\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  }
+}

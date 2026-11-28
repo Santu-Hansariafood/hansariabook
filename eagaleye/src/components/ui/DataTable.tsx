@@ -1,0 +1,192 @@
+import type { Key, ReactNode } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import Button from "./Button";
+import Spinner from "./Spinner";
+
+export interface DataTableColumn<T> {
+  id: string;
+  header: ReactNode;
+  headerClassName?: string;
+  cellClassName?: string;
+  render: (row: T) => ReactNode;
+}
+
+interface DataTablePagination {
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+  onPageChange: (page: number) => void;
+}
+
+interface DataTableProps<T> {
+  columns: DataTableColumn<T>[];
+  data: T[];
+  rowKey: (row: T) => Key;
+  loading?: boolean;
+  emptyMessage?: ReactNode;
+  minWidthClassName?: string;
+  pagination?: DataTablePagination;
+}
+
+/** Column headers become the field labels on the mobile card layout. */
+const tableHeaderLabel = (header: ReactNode): string | null =>
+  typeof header === "string" || typeof header === "number"
+    ? String(header)
+    : null;
+
+const DataTable = <T,>({
+  columns,
+  data,
+  rowKey,
+  loading = false,
+  emptyMessage = "No records found.",
+  minWidthClassName = "min-w-full",
+  pagination,
+}: DataTableProps<T>) => {
+  const pageCount = Math.max(pagination?.totalPages ?? 1, 1);
+  const firstItem =
+    pagination && pagination.total > 0
+      ? (pagination.page - 1) * pagination.pageSize + 1
+      : 0;
+  const lastItem = pagination
+    ? Math.min(pagination.page * pagination.pageSize, pagination.total)
+    : data.length;
+
+  return (
+    <>
+      {/* Desktop and tablet: full table */}
+      <div className="hidden overflow-x-auto md:block">
+        <table
+          className={`w-full ${minWidthClassName} text-left text-sm`}
+          aria-busy={loading}
+        >
+          <thead className="bg-primary-50 text-xs uppercase text-primary-500 dark:bg-night-raised dark:text-ink-muted">
+            <tr>
+              {columns.map((column) => (
+                <th
+                  key={column.id}
+                  scope="col"
+                  className={`px-5 py-3 font-medium ${column.headerClassName ?? ""}`}
+                >
+                  {column.header}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-primary-100 dark:divide-night-line">
+            {loading ? (
+              <tr>
+                <td
+                  colSpan={columns.length}
+                  className="px-5 py-12 text-center text-primary-500 dark:text-ink-muted"
+                >
+                  <span className="inline-flex items-center gap-3">
+                    <Spinner /> Loading...
+                  </span>
+                </td>
+              </tr>
+            ) : data.length === 0 ? (
+              <tr>
+                <td colSpan={columns.length} className="px-5 py-12 text-center">
+                  {emptyMessage}
+                </td>
+              </tr>
+            ) : (
+              data.map((row) => (
+                <tr key={rowKey(row)}>
+                  {columns.map((column) => (
+                    <td
+                      key={column.id}
+                      className={`px-5 py-4 ${column.cellClassName ?? ""}`}
+                    >
+                      {column.render(row)}
+                    </td>
+                  ))}
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Mobile: one card per row */}
+      <ul
+        className="divide-y divide-primary-100 dark:divide-night-line md:hidden"
+        aria-busy={loading}
+      >
+        {loading ? (
+          <li className="px-4 py-12 text-center text-primary-500 dark:text-ink-muted">
+            <span className="inline-flex items-center gap-3">
+              <Spinner /> Loading...
+            </span>
+          </li>
+        ) : data.length === 0 ? (
+          <li className="px-4 py-12 text-center">{emptyMessage}</li>
+        ) : (
+          data.map((row) => (
+            <li key={rowKey(row)} className="px-4 py-4">
+              <dl className="grid gap-2.5">
+                {columns.map((column) => {
+                  const label = tableHeaderLabel(column.header);
+                  return (
+                    <div
+                      key={column.id}
+                      className="grid grid-cols-[minmax(4.75rem,auto)_1fr] items-baseline gap-x-3 gap-y-1"
+                    >
+                      {label ? (
+                        <dt className="text-[11px] font-semibold uppercase tracking-wide text-primary-500 dark:text-ink-muted">
+                          {label}
+                        </dt>
+                      ) : (
+                        <dt aria-hidden="true" />
+                      )}
+                      <dd
+                        className={`min-w-0 text-primary-900 dark:text-ink ${column.cellClassName ?? ""}`}
+                      >
+                        {column.render(row)}
+                      </dd>
+                    </div>
+                  );
+                })}
+              </dl>
+            </li>
+          ))
+        )}
+      </ul>
+
+      {pagination && (
+        <footer className="flex items-center justify-between gap-3 border-t border-primary-100 px-4 py-3 text-sm text-primary-500 dark:border-night-line dark:text-ink-muted">
+          <span>
+            Showing {firstItem}–{lastItem} of {pagination.total} · Page{" "}
+            {pagination.page} of {pageCount}
+          </span>
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={pagination.page <= 1 || loading}
+              onClick={() => pagination.onPageChange(pagination.page - 1)}
+            >
+              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+              Previous
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={pagination.page >= pageCount || loading}
+              onClick={() => pagination.onPageChange(pagination.page + 1)}
+            >
+              Next
+              <ChevronRight className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          </div>
+        </footer>
+      )}
+    </>
+  );
+};
+
+export default DataTable;
