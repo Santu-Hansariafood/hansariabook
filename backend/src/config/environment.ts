@@ -184,6 +184,28 @@ export const validateEnvironment = () => {
     }
   }
 
+  const apiPublicUrl = process.env.API_PUBLIC_URL?.trim();
+  if (apiPublicUrl) {
+    let parsed: URL;
+    try {
+      parsed = new URL(apiPublicUrl);
+    } catch {
+      throw new Error("API_PUBLIC_URL must be a valid URL");
+    }
+    if (
+      parsed.origin !== apiPublicUrl.replace(/\/+$/, "") ||
+      parsed.username ||
+      parsed.password ||
+      parsed.search ||
+      parsed.hash ||
+      (isProduction() && parsed.protocol !== "https:")
+    ) {
+      throw new Error(
+        "API_PUBLIC_URL must be an exact origin and use HTTPS in production",
+      );
+    }
+  }
+
   const smtpValues = [
     "SMTP_HOST",
     "SMTP_PORT",
@@ -259,6 +281,7 @@ export const validateEnvironment = () => {
     required("DB_NAME");
     required("SUPABASE_URL");
     required("SUPABASE_SERVICE_ROLE_KEY");
+    required("API_PUBLIC_URL");
     for (const name of spaceByteCredentials) required(name);
     for (const name of smtpValues) required(name);
   }

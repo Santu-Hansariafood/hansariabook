@@ -10,6 +10,7 @@ const environmentKeys = [
   "PORT",
   "MONGODB_URI",
   "DB_NAME",
+  "API_PUBLIC_URL",
   "DEMO_ADMIN_EMAIL",
   "DEMO_ADMIN_OTP",
   "AUTH_COOKIE_SAME_SITE",
@@ -126,5 +127,15 @@ test("rejects configured demo admin credentials in production", () => {
       DEMO_ADMIN_OTP: "123456",
     },
     () => assert.throws(validateEnvironment, /must not be configured in production/),
+  );
+});
+
+test("requires API_PUBLIC_URL to be an exact HTTPS origin in production", () => {
+  withEnvironment(
+    {
+      NODE_ENV: "production",
+      API_PUBLIC_URL: "https://api.hansariabook.in/media",
+    },
+    () => assert.throws(validateEnvironment, /exact origin/),
   );
 });

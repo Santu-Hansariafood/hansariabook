@@ -8,6 +8,26 @@ const workspaceEnvDir = fileURLToPath(new URL('..', import.meta.url))
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, workspaceEnvDir, 'VITE_')
   const apiProxyTarget = env.VITE_API_PROXY_TARGET || 'http://127.0.0.1:10000'
+  const apiBaseUrl = env.VITE_API_BASE_URL?.trim().replace(/\/+$/, '')
+
+  if (mode === 'production') {
+    let parsedApiBaseUrl: URL
+    try {
+      parsedApiBaseUrl = new URL(apiBaseUrl || '')
+    } catch {
+      throw new Error('VITE_API_BASE_URL must be set to the production API origin')
+    }
+    if (
+      parsedApiBaseUrl.origin !== apiBaseUrl ||
+      parsedApiBaseUrl.protocol !== 'https:' ||
+      parsedApiBaseUrl.username ||
+      parsedApiBaseUrl.password ||
+      parsedApiBaseUrl.search ||
+      parsedApiBaseUrl.hash
+    ) {
+      throw new Error('VITE_API_BASE_URL must be an exact HTTPS origin')
+    }
+  }
 
   return {
     envDir: workspaceEnvDir,

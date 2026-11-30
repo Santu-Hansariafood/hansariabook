@@ -7,6 +7,9 @@ interface RetryableRequestConfig extends InternalAxiosRequestConfig {
 }
 
 let refreshPromise: Promise<AuthSessionData> | null = null;
+const apiBaseUrl = import.meta.env.PROD
+  ? import.meta.env.VITE_API_BASE_URL?.replace(/\/+$/, "") || ""
+  : "";
 
 const isAuthRoute = (url: string) =>
   [
@@ -41,7 +44,7 @@ const clearLocalSession = () => {
 };
 
 export const api = axios.create({
-  baseURL: "",
+  baseURL: apiBaseUrl,
   timeout: 60000,
   headers: {
     Accept: "application/json",

@@ -108,8 +108,11 @@ test("compresses and bounds image dimensions before upload", async () => {
 });
 
 test("SpaceByte image URLs are signed, scoped to a file, and time limited", () => {
+  const previousNodeEnv = process.env.NODE_ENV;
   const previousSecret = process.env.JWT_SECRET;
   const previousOrigins = process.env.CORS_ORIGINS;
+  const previousApiPublicUrl = process.env.API_PUBLIC_URL;
+  process.env.NODE_ENV = "test";
   process.env.JWT_SECRET = "test-signing-secret";
   process.env.CORS_ORIGINS = "https://hansariabook.in";
   try {
@@ -140,10 +143,20 @@ test("SpaceByte image URLs are signed, scoped to a file, and time limited", () =
       ),
       false,
     );
+    process.env.NODE_ENV = "production";
+    process.env.API_PUBLIC_URL = "https://api.hansariabook.in";
+    const productionUrl = new URL(
+      getSpaceByteImageUrl("spacebyte:employee-profile-photos/tenant/employee/file-123.jpg"),
+    );
+    assert.equal(productionUrl.origin, "https://api.hansariabook.in");
   } finally {
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
     if (previousSecret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = previousSecret;
     if (previousOrigins === undefined) delete process.env.CORS_ORIGINS;
     else process.env.CORS_ORIGINS = previousOrigins;
+    if (previousApiPublicUrl === undefined) delete process.env.API_PUBLIC_URL;
+    else process.env.API_PUBLIC_URL = previousApiPublicUrl;
   }
 });

@@ -154,8 +154,16 @@ export const getSpaceByteImageUrl = (reference: string) => {
     signature,
   });
   const appOrigin =
-    process.env.CORS_ORIGINS?.split(",")[0]?.trim() ||
-    "http://localhost:9000";
+    process.env.NODE_ENV === "production"
+      ? process.env.API_PUBLIC_URL?.trim()
+      : process.env.CORS_ORIGINS?.split(",")[0]?.trim() ||
+        "http://localhost:9000";
+  if (!appOrigin) {
+    throw {
+      statusCode: 503,
+      message: "API_PUBLIC_URL is not configured for production media links",
+    };
+  }
   return new URL(
     `/media/spacebyte/${encodeURIComponent(stored.fileId)}?${query}`,
     appOrigin,
