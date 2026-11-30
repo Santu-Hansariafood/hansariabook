@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   getDemoAdminOtp,
   isConfiguredDemoAdmin,
+  supportsEmailOtpLogin,
 } from "./authController";
 
 test("demo OTP is limited to the configured demo admin and disabled in production", () => {
@@ -57,4 +58,10 @@ test("demo OTP is limited to the configured demo admin and disabled in productio
       else process.env[key] = value;
     }
   }
+});
+
+test("super-admin accounts support email OTP login", () => {
+  assert.equal(supportsEmailOtpLogin("superadmin"), true);
+  assert.equal(supportsEmailOtpLogin("admin"), true);
+  assert.equal(supportsEmailOtpLogin("unrecognized"), false);
 });

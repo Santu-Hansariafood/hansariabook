@@ -20,6 +20,9 @@ const normalizeEmail = (value) =>
   typeof value === "string" ? value.trim().toLowerCase() : "";
 const isValidEmail = (value: string) =>
   isValidEmailAddress(value);
+const emailOtpRoles = new Set(["superadmin", "admin", "hr", "employee"]);
+export const supportsEmailOtpLogin = (role: unknown) =>
+  typeof role === "string" && emailOtpRoles.has(role);
 
 const otpTtlMs = 5 * 60 * 1000;
 const maxOtpAttempts = 5;
@@ -98,10 +101,10 @@ export const requestOtp = async (req, res) => {
   if (!user) {
     throw { statusCode: 401, message: "No active account matches this email" };
   }
-  if (user.role === "superadmin") {
+  if (!supportsEmailOtpLogin(user.role)) {
     throw {
       statusCode: 403,
-      message: "Super admin accounts use password login only",
+      message: "This account cannot sign in using email OTP",
     };
   }
   if (isConfiguredDemoAdmin(user)) {
@@ -151,10 +154,10 @@ export const loginWithOtp = async (req, res) => {
   if (!user) {
     throw { statusCode: 401, message: "Invalid email or OTP" };
   }
-  if (user.role === "superadmin") {
+  if (!supportsEmailOtpLogin(user.role)) {
     throw {
       statusCode: 403,
-      message: "Super admin accounts use password login only",
+      message: "This account cannot sign in using email OTP",
     };
   }
   const demoAdminOtp = getDemoAdminOtp();

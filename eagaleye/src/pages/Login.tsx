@@ -8,6 +8,7 @@ import Button from "../components/ui/Button";
 import Card from "../components/ui/Card";
 import { InputField } from "../components/ui/Field";
 import BrandMark from "../components/BrandMark";
+import { extractErrorMessage } from "../utils/errorHandler";
 
 type LoginMode = "otp" | "password";
 
@@ -105,8 +106,9 @@ const Login = () => {
       setOtpRequested(true);
       showToast(message, "success");
     } catch (error) {
-      setFormError((error as Error).message);
-      showToast((error as Error).message, "error");
+      const message = extractErrorMessage(error);
+      setFormError(message);
+      showToast(message, "error");
     } finally {
       setOtpLoading(false);
     }
@@ -144,8 +146,9 @@ const Login = () => {
         { replace: true },
       );
     } catch (error) {
-      setFormError((error as Error).message);
-      showToast((error as Error).message, "error");
+      const message = extractErrorMessage(error);
+      setFormError(message);
+      showToast(message, "error");
     }
   };
 
