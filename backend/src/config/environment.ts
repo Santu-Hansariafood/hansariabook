@@ -1,5 +1,6 @@
 import { validateEmployeePiiEncryptionKey } from "../services/employeeRegistrationService";
 import { validateGoogleCalendarEncryptionKey } from "../services/googleCalendarCrypto";
+import { isValidEmailAddress } from "../utils/employeeFieldValidation";
 
 const isProduction = () => process.env.NODE_ENV === "production";
 
@@ -86,6 +87,23 @@ export const validateEnvironment = () => {
     throw new Error(
       "DB_NAME contains unsupported MongoDB database-name characters",
     );
+  }
+
+  const demoAdminEmail = process.env.DEMO_ADMIN_EMAIL?.trim();
+  const demoAdminOtp = process.env.DEMO_ADMIN_OTP?.trim();
+  if (Boolean(demoAdminEmail) !== Boolean(demoAdminOtp)) {
+    throw new Error(
+      "DEMO_ADMIN_EMAIL and DEMO_ADMIN_OTP must be configured together",
+    );
+  }
+  if (isProduction() && (demoAdminEmail || demoAdminOtp)) {
+    throw new Error("Demo admin credentials must not be configured in production");
+  }
+  if (demoAdminEmail && !isValidEmailAddress(demoAdminEmail)) {
+    throw new Error("DEMO_ADMIN_EMAIL must be a valid email address");
+  }
+  if (demoAdminOtp && !/^\d{6}$/.test(demoAdminOtp)) {
+    throw new Error("DEMO_ADMIN_OTP must be exactly six digits");
   }
 
   const sameSite = process.env.AUTH_COOKIE_SAME_SITE;

@@ -10,6 +10,8 @@ const environmentKeys = [
   "PORT",
   "MONGODB_URI",
   "DB_NAME",
+  "DEMO_ADMIN_EMAIL",
+  "DEMO_ADMIN_OTP",
   "AUTH_COOKIE_SAME_SITE",
   "SMTP_HOST",
   "SMTP_PORT",
@@ -99,5 +101,30 @@ test("validates configured SpaceByte endpoint and bucket settings", () => {
       SPACEBYTE_BUCKET: "hansariabook",
     },
     () => assert.doesNotThrow(validateEnvironment),
+  );
+});
+
+test("requires both development demo admin credentials and a six-digit OTP", () => {
+  withEnvironment(
+    { DEMO_ADMIN_EMAIL: "admin-demo@example.com" },
+    () => assert.throws(validateEnvironment, /DEMO_ADMIN_OTP/),
+  );
+  withEnvironment(
+    {
+      DEMO_ADMIN_EMAIL: "admin-demo@example.com",
+      DEMO_ADMIN_OTP: "12345",
+    },
+    () => assert.throws(validateEnvironment, /exactly six digits/),
+  );
+});
+
+test("rejects configured demo admin credentials in production", () => {
+  withEnvironment(
+    {
+      NODE_ENV: "production",
+      DEMO_ADMIN_EMAIL: "admin-demo@example.com",
+      DEMO_ADMIN_OTP: "123456",
+    },
+    () => assert.throws(validateEnvironment, /must not be configured in production/),
   );
 });

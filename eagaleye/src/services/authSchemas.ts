@@ -30,6 +30,19 @@ export const authOtpResponseSchema = z.object({
   data: z.object({ message: z.string().min(1) }),
 });
 
+export const authDemoCredentialsResponseSchema = z.object({
+  success: z.literal(true),
+  data: z.array(
+    z.object({
+      role: z.string().min(1),
+      email: z.string().email(),
+      password: z.string().optional(),
+      otp: z.string().regex(/^\d{6}$/).optional(),
+      description: z.string().optional(),
+    }),
+  ),
+});
+
 export const authCompaniesResponseSchema = z.object({
   success: z.literal(true),
   data: z.object({

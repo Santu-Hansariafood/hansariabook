@@ -5,7 +5,7 @@ import Employee from '../models/Employee';
 import Tenant from '../models/Tenant';
 import User from '../models/User';
 
-const seedDatabase = async () => {
+const seedDemoWorkspace = async () => {
   const demoTenant = await Tenant.findOneAndUpdate(
     { slug: 'demo-workspace' },
     {
@@ -20,11 +20,17 @@ const seedDatabase = async () => {
   );
   const tenantId = demoTenant._id;
   const roles = ['admin', 'hr', 'employee'];
+  const demoAdminEmail =
+    process.env.DEMO_ADMIN_EMAIL?.trim().toLowerCase() ||
+    'admin@hrpayroll-demo.com';
 
   const demoUsers = roles.map((role) => ({
     tenantId,
     name: `Demo ${role.charAt(0).toUpperCase() + role.slice(1)}`,
-    email: `${role}@hrpayroll-demo.com`,
+    email:
+      role === 'admin'
+        ? demoAdminEmail
+        : `${role}@hrpayroll-demo.com`,
     password: bcrypt.hashSync(`Demo@${role}123`, 10),
     role,
     isActive: true,
@@ -41,6 +47,19 @@ const seedDatabase = async () => {
     console.log(`✅ Seeded demo ${demoUser.role} user: ${demoUser.email}`);
   }
 
+  const activeEmployeeCount = await Employee.countDocuments({ tenantId, isActive: true });
+  demoTenant.activeEmployeeCount = activeEmployeeCount;
+  await demoTenant.save();
+};
+
+const seedDatabase = async () => {
+  const isDevelopmentSeed = ['development', 'test'].includes(
+    process.env.NODE_ENV || '',
+  );
+  if (isDevelopmentSeed) {
+    await seedDemoWorkspace();
+  }
+
   const existingTenantIds = await User.distinct('tenantId', { tenantId: { $exists: true } });
   for (const existingTenantId of existingTenantIds) {
     if (await Tenant.exists({ _id: existingTenantId })) continue;
@@ -53,13 +72,9 @@ const seedDatabase = async () => {
     });
   }
 
-  const activeEmployeeCount = await Employee.countDocuments({ tenantId, isActive: true });
-  demoTenant.activeEmployeeCount = activeEmployeeCount;
-  await demoTenant.save();
-
-  const defaultSuperAdminEmail = process.env.NODE_ENV === 'production' ? '' : 'superadmin@eagleseye.local';
+  const defaultSuperAdminEmail = isDevelopmentSeed ? 'superadmin@eagleseye.local' : '';
   const superAdminEmail = (process.env.SUPER_ADMIN_EMAIL || defaultSuperAdminEmail).trim().toLowerCase();
-  const defaultSuperAdminPassword = process.env.NODE_ENV === 'production' ? '' : 'SuperAdmin@EaglesEye2026';
+  const defaultSuperAdminPassword = isDevelopmentSeed ? 'SuperAdmin@EaglesEye2026' : '';
   const superAdminPassword = process.env.SUPER_ADMIN_PASSWORD || defaultSuperAdminPassword;
   if (superAdminEmail && superAdminPassword) {
     const password = await bcrypt.hash(superAdminPassword, 12);

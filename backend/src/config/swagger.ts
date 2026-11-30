@@ -45,8 +45,12 @@ export const swaggerSpec = {
     },
     "/api/auth/demo-credentials": {
       get: {
-        summary: "Get demo credentials (dev only)",
-        responses: { "200": { description: "Demo credentials list" } },
+        summary: "Get demo credentials (development only)",
+        responses: {
+          "200": {
+            description: "Demo accounts, including the configured demo admin OTP",
+          },
+        },
       },
     },
     "/api/users": {

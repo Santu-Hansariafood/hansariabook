@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useLocation, Navigate } from "react-router-dom";
 import { ShieldCheck, MailCheck } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
@@ -47,6 +47,44 @@ const Login = () => {
   const [otpRequested, setOtpRequested] = useState(false);
   const [otpLoading, setOtpLoading] = useState(false);
   const [formError, setFormError] = useState("");
+  const [demoAdmin, setDemoAdmin] = useState<{
+    email: string;
+    otp: string;
+  } | null>(null);
+  const [demoAdminError, setDemoAdminError] = useState("");
+
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    let active = true;
+    authService
+      .demoCredentials()
+      .then((credentials) => {
+        const demoCredential = credentials.find(
+          (credential) => credential.role === "admin" && credential.otp,
+        );
+        if (!active) return;
+        if (demoCredential?.otp) {
+          setDemoAdmin({
+            email: demoCredential.email,
+            otp: demoCredential.otp,
+          });
+        } else {
+          setDemoAdminError(
+            "Demo admin login is not configured. Set DEMO_ADMIN_EMAIL and DEMO_ADMIN_OTP, then run the development seed.",
+          );
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setDemoAdminError(
+            "Demo admin login details could not be loaded from the backend.",
+          );
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   if (isInitialized && user) {
     const redirectTo =
@@ -63,9 +101,9 @@ const Login = () => {
     setFormError("");
     setOtpLoading(true);
     try {
-      await authService.requestOtp(email);
+      const { message } = await authService.requestOtp(email);
       setOtpRequested(true);
-      showToast("A one-time code was sent to your email.", "success");
+      showToast(message, "success");
     } catch (error) {
       setFormError((error as Error).message);
       showToast((error as Error).message, "error");
@@ -141,6 +179,34 @@ const Login = () => {
           <p className="page-kicker">Welcome back</p>
           <h1 className="page-title">Sign in</h1>
           <p className="page-subtitle">Use your work email to continue.</p>
+          {import.meta.env.DEV && demoAdmin && (
+            <div className="mt-5 rounded-xl border border-primary-200 bg-primary-50/60 p-4 text-sm dark:border-night-line dark:bg-night-panel/60">
+              <p className="font-semibold text-primary-900 dark:text-ink">
+                Development demo admin
+              </p>
+              <p className="mt-1 text-primary-700 dark:text-ink-soft">
+                {demoAdmin.email} · OTP {demoAdmin.otp}
+              </p>
+              <button
+                type="button"
+                className="mt-3 text-xs font-semibold text-primary-700 underline underline-offset-2 dark:text-ink-soft"
+                onClick={() => {
+                  setMode("otp");
+                  setEmail(demoAdmin.email);
+                  setOtp(demoAdmin.otp);
+                  setOtpRequested(true);
+                  setFormError("");
+                }}
+              >
+                Use demo account
+              </button>
+            </div>
+          )}
+          {import.meta.env.DEV && demoAdminError && (
+            <p className="mt-4 text-sm text-amber-700 dark:text-amber-300" role="status">
+              {demoAdminError}
+            </p>
+          )}
 
           <Card
             variant="input"

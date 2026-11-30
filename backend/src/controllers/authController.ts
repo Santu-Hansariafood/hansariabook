@@ -35,6 +35,24 @@ const matchesOtp = (storedHash: string, value: string) => {
   );
 };
 
+export const getDemoAdminOtp = () => {
+  if (process.env.NODE_ENV === "production") return null;
+  const email = normalizeEmail(process.env.DEMO_ADMIN_EMAIL);
+  const otp = process.env.DEMO_ADMIN_OTP?.trim();
+  if (!email || !otp || !/^\d{6}$/.test(otp)) return null;
+  return { email, otp };
+};
+
+export const isConfiguredDemoAdmin = (user) => {
+  const demoAdminOtp = getDemoAdminOtp();
+  return Boolean(
+    demoAdminOtp &&
+      user?.isDemo === true &&
+      user.role === "admin" &&
+      user.email === demoAdminOtp.email,
+  );
+};
+
 const buildUserPayload = (user, activeTenantId = user.tenantId) => ({
   id: user._id,
   _id: user._id,
@@ -86,6 +104,15 @@ export const requestOtp = async (req, res) => {
       message: "Super admin accounts use password login only",
     };
   }
+  if (isConfiguredDemoAdmin(user)) {
+    res.status(200).json({
+      success: true,
+      data: {
+        message: "Use the development demo OTP shown on this sign-in page.",
+      },
+    });
+    return;
+  }
 
   const otp = String(crypto.randomInt(100000, 1000000));
   const expiresAt = new Date(Date.now() + otpTtlMs);
@@ -129,6 +156,22 @@ export const loginWithOtp = async (req, res) => {
       statusCode: 403,
       message: "Super admin accounts use password login only",
     };
+  }
+  const demoAdminOtp = getDemoAdminOtp();
+  if (
+    demoAdminOtp &&
+    isConfiguredDemoAdmin(user) &&
+    otp === demoAdminOtp.otp
+  ) {
+    const session = await createAuthSession(user, res);
+    res.status(200).json({
+      success: true,
+      data: {
+        token: session.token,
+        user: buildUserPayload(user, session.activeTenantId),
+      },
+    });
+    return;
   }
 
   const challenge = await LoginOtp.findOne({ email }).select(
@@ -318,10 +361,16 @@ export const getDemoCredentials = async (req, res) => {
   const demoUsers = await User.find({ isDemo: true }).select(
     "email demoPassword role",
   );
+  const demoAdminOtp = getDemoAdminOtp();
   const credentials = demoUsers.map((u) => ({
     role: u.role,
     email: u.email,
     password: u.demoPassword,
+    ...(demoAdminOtp &&
+    u.role === "admin" &&
+    u.email === demoAdminOtp.email
+      ? { otp: demoAdminOtp.otp }
+      : {}),
     description: `Demo ${u.role} account`,
   }));
   res.status(200).json({ success: true, data: credentials });

@@ -1,6 +1,7 @@
 import { api, refreshAuthSession } from "./api";
 import {
   authOtpResponseSchema,
+  authDemoCredentialsResponseSchema,
   authCompaniesResponseSchema,
   authSessionDataSchema,
   authUserResponseSchema,
@@ -16,6 +17,10 @@ export const authService = {
   requestOtp: async (email: string): Promise<{ message: string }> => {
     const response = await api.post("/api/auth/request-otp", { email });
     return authOtpResponseSchema.parse(response.data).data;
+  },
+  demoCredentials: async () => {
+    const response = await api.get("/api/auth/demo-credentials");
+    return authDemoCredentialsResponseSchema.parse(response.data).data;
   },
   loginWithOtp: async (email: string, otp: string): Promise<LoginResponse> => {
     const payload = (await api.post("/api/auth/login-otp", { email, otp })).data
