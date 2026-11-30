@@ -53,6 +53,7 @@ const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
     success: false,
     message,
     statusCode,
+    ...(typeof error?.apiCode === "string" && { code: error.apiCode }),
     ...(requestId && { requestId }),
     ...(validationErrors?.length && { errors: validationErrors }),
   });

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import sharp from "sharp";
+import { getFaceProfileImageUrl } from "./faceProfileService";
 import {
   compressImageForSpaceByte,
   fetchSpaceByteImageReference,
@@ -158,5 +159,45 @@ test("SpaceByte image URLs are signed, scoped to a file, and time limited", () =
     else process.env.CORS_ORIGINS = previousOrigins;
     if (previousApiPublicUrl === undefined) delete process.env.API_PUBLIC_URL;
     else process.env.API_PUBLIC_URL = previousApiPublicUrl;
+  }
+});
+
+test("face profile URLs only expose the enrolled employee's scoped image", async () => {
+  const previousNodeEnv = process.env.NODE_ENV;
+  const previousSecret = process.env.JWT_SECRET;
+  const previousOrigins = process.env.CORS_ORIGINS;
+  process.env.NODE_ENV = "test";
+  process.env.JWT_SECRET = "test-signing-secret";
+  process.env.CORS_ORIGINS = "https://hansariabook.in";
+  try {
+    const url = new URL(
+      await getFaceProfileImageUrl(
+        "tenant-123",
+        "employee-456",
+        "spacebyte:employee-face-profiles/tenant-123/employee-456/file-123.jpg",
+      ),
+    );
+    assert.equal(url.origin, "https://hansariabook.in");
+    assert.equal(url.pathname, "/media/spacebyte/file-123");
+
+    await assert.rejects(
+      getFaceProfileImageUrl(
+        "tenant-123",
+        "employee-456",
+        "spacebyte:employee-face-profiles/tenant-other/employee-456/file-123.jpg",
+      ),
+      (error: unknown) =>
+        typeof error === "object" &&
+        error !== null &&
+        "statusCode" in error &&
+        error.statusCode === 500,
+    );
+  } finally {
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
+    if (previousSecret === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = previousSecret;
+    if (previousOrigins === undefined) delete process.env.CORS_ORIGINS;
+    else process.env.CORS_ORIGINS = previousOrigins;
   }
 });

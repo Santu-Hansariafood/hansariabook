@@ -402,6 +402,7 @@ export const punchWithFace = async (req, res) => {
   if (similarities.some((similarity) => similarity < faceMatchThreshold)) {
     throw {
       statusCode: 403,
+      apiCode: "FACE_NOT_MATCHED",
       message:
         "The face did not match the enrolled profile. Try again or contact HR for assistance.",
     };

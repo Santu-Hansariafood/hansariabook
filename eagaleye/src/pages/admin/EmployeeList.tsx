@@ -274,13 +274,30 @@ const EmployeeList = () => {
   const [isParsingImport, setIsParsingImport] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const [facePhotoFile, setFacePhotoFile] = useState<File | null>(null);
+  const [faceProfileImageUrl, setFaceProfileImageUrl] = useState<string | null>(
+    null,
+  );
+  const [failedFacePhotoUrl, setFailedFacePhotoUrl] = useState<string | null>(
+    null,
+  );
   const [facePhotoConsent, setFacePhotoConsent] = useState(false);
   const [hasFaceProfile, setHasFaceProfile] = useState(false);
+  const facePhotoPreviewUrl = useMemo(
+    () => (facePhotoFile ? URL.createObjectURL(facePhotoFile) : null),
+    [facePhotoFile],
+  );
   const faceVideoRef = useRef<HTMLVideoElement>(null);
   const faceCameraStreamRef = useRef<MediaStream | null>(null);
   const [faceCameraStream, setFaceCameraStream] = useState<MediaStream | null>(
     null,
   );
+  useEffect(
+    () => () => {
+      if (facePhotoPreviewUrl) URL.revokeObjectURL(facePhotoPreviewUrl);
+    },
+    [facePhotoPreviewUrl],
+  );
+
   const stopFaceCamera = () => {
     faceCameraStreamRef.current?.getTracks().forEach((track) => track.stop());
     faceCameraStreamRef.current = null;
@@ -494,6 +511,7 @@ const EmployeeList = () => {
     setIfscDetails(null);
     setLookupDraft(null);
     setFacePhotoFile(null);
+    setFaceProfileImageUrl(null);
     setFacePhotoConsent(false);
   };
 
@@ -505,6 +523,7 @@ const EmployeeList = () => {
     setLookupDraft(null);
     setSalaryForm(emptySalaryForm);
     setFacePhotoFile(null);
+    setFaceProfileImageUrl(null);
     setFacePhotoConsent(false);
     setHasFaceProfile(false);
     setIsFormOpen(true);
@@ -515,11 +534,15 @@ const EmployeeList = () => {
     setIfscDetails(employee.bankDetails ?? null);
     setLookupDraft(null);
     setFacePhotoFile(null);
+    setFaceProfileImageUrl(null);
     setFacePhotoConsent(false);
     setHasFaceProfile(false);
     employeeService
       .getFaceProfile(employee._id)
-      .then((profile) => setHasFaceProfile(profile.hasFaceProfile))
+      .then((profile) => {
+        setHasFaceProfile(profile.hasFaceProfile);
+        setFaceProfileImageUrl(profile.profileImageUrl ?? null);
+      })
       .catch((profileError) => setError(extractErrorMessage(profileError)));
     setForm({
       name: employee.name,
@@ -641,11 +664,12 @@ const EmployeeList = () => {
         if (editingEmployee.status !== status)
           await employeeService.updateStatus(editingEmployee._id, status);
         if (enrollmentImage) {
-          await employeeService.saveFaceProfile(
+          const faceProfile = await employeeService.saveFaceProfile(
             editingEmployee._id,
             enrollmentImage,
           );
           setHasFaceProfile(true);
+          setFaceProfileImageUrl(faceProfile.profileImageUrl ?? null);
         }
         showToast(
           enrollmentImage
@@ -708,6 +732,7 @@ const EmployeeList = () => {
     try {
       await employeeService.deleteFaceProfile(editingEmployee._id);
       setHasFaceProfile(false);
+      setFaceProfileImageUrl(null);
       setReloadKey((current) => current + 1);
       showToast("Face photo, template, and consent record removed.", "success");
     } catch (removeError) {
@@ -2106,9 +2131,35 @@ const EmployeeList = () => {
                   </div>
                 </div>
               )}
+              {(facePhotoPreviewUrl || faceProfileImageUrl) && (
+                <div className="flex items-center gap-3 rounded-xl border border-primary-100 bg-white/70 p-3 dark:border-night-line dark:bg-night-panel/80">
+                  {(facePhotoPreviewUrl || faceProfileImageUrl) !==
+                  failedFacePhotoUrl ? (
+                    <img
+                      src={facePhotoPreviewUrl ?? faceProfileImageUrl ?? ""}
+                      alt={`Face reference for ${form.name || "employee"}`}
+                      className="h-20 w-20 shrink-0 rounded-lg border border-primary-200 object-cover dark:border-night-line"
+                      onError={() =>
+                        setFailedFacePhotoUrl(
+                          facePhotoPreviewUrl ?? faceProfileImageUrl,
+                        )
+                      }
+                    />
+                  ) : (
+                    <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-xs text-primary-500 dark:bg-night-raised dark:text-ink-muted">
+                      Photo unavailable
+                    </div>
+                  )}
+                  <p className="text-sm text-primary-600 dark:text-ink-muted">
+                    {facePhotoPreviewUrl
+                      ? "Selected face reference photo"
+                      : "Currently enrolled face reference photo"}
+                  </p>
+                </div>
+              )}
               <CheckboxField
                 label="Employee consent has been obtained for face verification."
-                description="The enrollment photo and face template are stored privately in Supabase until the face profile is removed. One verified punch image is stored privately for 90 days; other camera frames are discarded."
+                description="The enrollment photo and face template are stored privately in SpaceByte (legacy profiles may remain in Supabase) until the face profile is removed. One verified punch image is stored privately for 90 days; other camera frames are discarded."
                 checked={facePhotoConsent}
                 onChange={(event) => setFacePhotoConsent(event.target.checked)}
               />

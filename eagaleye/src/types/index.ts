@@ -70,6 +70,7 @@ export interface EmployeeBankDetails {
 export interface FaceProfileStatus {
   hasFaceProfile: boolean;
   consentAt: string | null;
+  profileImageUrl?: string | null;
 }
 
 export interface LeaveBalance {

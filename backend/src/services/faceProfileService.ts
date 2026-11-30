@@ -3,7 +3,6 @@ import AttendanceFaceImageRegistry from "../models/AttendanceFaceImageRegistry";
 import EmployeeFaceProfile from "../models/EmployeeFaceProfile";
 import { getSupabaseClient } from "./supabaseClient";
 import {
-  fetchSpaceByteImageReference,
   getSpaceByteImageUrl,
   isSpaceByteReferenceForScope,
   isSpaceByteStorageConfigured,
@@ -14,6 +13,7 @@ import {
 type FaceProfileMetadata = {
   hasFaceProfile: boolean;
   consentAt: string | null;
+  profileImageUrl: string | null;
 };
 
 const attendanceFaceBucket = "attendance-face-images";
@@ -79,7 +79,49 @@ export const getFaceProfileMetadata = async (
   return {
     hasFaceProfile: Boolean(profile),
     consentAt: profile?.consentAt ?? null,
+    profileImageUrl:
+      profile?.profileImagePath
+        ? await getFaceProfileImageUrl(
+            tenantId,
+            employeeId,
+            profile.profileImagePath,
+          )
+        : null,
   };
+};
+
+export const getFaceProfileImageUrl = async (
+  tenantId: string,
+  employeeId: string,
+  path: string,
+) => {
+  const spaceByteScope = `employee-face-profiles/${tenantId}/${employeeId}`;
+  if (isSpaceByteReferenceForScope(path, spaceByteScope)) {
+    return getSpaceByteImageUrl(path);
+  }
+  if (
+    isSpaceByteStorageReference(path) ||
+    !path.startsWith(`${tenantId}/${employeeId}/`)
+  ) {
+    throw {
+      statusCode: 500,
+      message: "Face profile image reference is invalid",
+    };
+  }
+  const { data, error } = await getSupabaseClient()
+    .storage.from(employeeFaceBucket)
+    .createSignedUrl(path, 60 * 60);
+  if (error || !data?.signedUrl) {
+    console.error(
+      "Unable to create employee face profile image URL in Supabase:",
+      error?.message ?? "No signed URL returned",
+    );
+    throw {
+      statusCode: 502,
+      message: "Unable to load the enrolled face photo",
+    };
+  }
+  return data.signedUrl;
 };
 
 export const saveFaceProfile = async (
@@ -145,7 +187,15 @@ export const saveFaceProfile = async (
       }
     }
   }
-  return { hasFaceProfile: true, consentAt };
+  return {
+    hasFaceProfile: true,
+    consentAt,
+    profileImageUrl: await getFaceProfileImageUrl(
+      tenantId,
+      employeeId,
+      imagePath,
+    ),
+  };
 };
 
 export const deleteFaceProfile = async (

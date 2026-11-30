@@ -19,9 +19,33 @@ import { useVisibleInterval } from "../../hooks/useVisibleInterval";
 import type {
   AttendanceMode,
   AttendanceRecord,
+  Employee,
   FaceProfileStatus,
   GeoLocation,
 } from "../../types";
+
+type FaceScanResult = "matched" | "not-matched";
+
+const hasApiErrorCode = (error: unknown, code: string) => {
+  if (typeof error !== "object" || error === null || !("response" in error)) {
+    return false;
+  }
+  const response = error.response;
+  if (
+    typeof response !== "object" ||
+    response === null ||
+    !("data" in response)
+  ) {
+    return false;
+  }
+  const data = response.data;
+  return (
+    typeof data === "object" &&
+    data !== null &&
+    "code" in data &&
+    data.code === code
+  );
+};
 
 const getAttendanceSignature = (record: AttendanceRecord | null) =>
   record
@@ -76,6 +100,9 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
   const [faceProfile, setFaceProfile] = useState<FaceProfileStatus | null>(
     null,
   );
+  const [employeeIdentity, setEmployeeIdentity] = useState<
+    Pick<Employee, "name" | "employeeCode"> | null
+  >(null);
   const [faceChallenge, setFaceChallenge] =
     useState<FaceAttendanceChallenge | null>(null);
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
@@ -90,6 +117,9 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
   );
   const [error, setError] = useState("");
   const [scanMessage, setScanMessage] = useState("");
+  const [faceScanResult, setFaceScanResult] =
+    useState<FaceScanResult | null>(null);
+  const [referencePhotoFailed, setReferencePhotoFailed] = useState(false);
 
   const stopCamera = useCallback(() => {
     cameraStreamRef.current?.getTracks().forEach((track) => track.stop());
@@ -163,8 +193,12 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
         setError(extractErrorMessage(profileResult.reason));
       }
       if (employeeResult.status === "fulfilled") {
-        setAttendanceMode(
-          employeeResult.value?.attendanceMode ?? "FACE_ONLY",
+        const employee = employeeResult.value;
+        setAttendanceMode(employee?.attendanceMode ?? "FACE_ONLY");
+        setEmployeeIdentity(
+          employee
+            ? { name: employee.name, employeeCode: employee.employeeCode }
+            : null,
         );
       } else {
         setError(extractErrorMessage(employeeResult.reason));
@@ -182,6 +216,10 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
     videoRef.current.srcObject = cameraStream;
     void videoRef.current.play();
   }, [cameraStream]);
+
+  useEffect(() => {
+    setReferencePhotoFailed(false);
+  }, [faceProfile?.profileImageUrl]);
 
   useEffect(
     () => () => {
@@ -223,6 +261,7 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
       attendanceSignatureRef.current =
         getAttendanceSignature(nextRecord);
       setRecord(nextRecord);
+      setFaceScanResult(null);
       setLocationConsent(Boolean(nextRecord.locationTrackingConsentAt));
       window.dispatchEvent(new Event("attendance:record-updated"));
       setScanMessage("Manual attendance recorded.");
@@ -241,6 +280,7 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
   const startCamera = async () => {
     setError("");
     setScanMessage("");
+    setFaceScanResult(null);
     if (!faceConsent) {
       setError(
         "Confirm the face-verification notice before opening the camera.",
@@ -260,6 +300,12 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
     if (!faceProfile?.hasFaceProfile) {
       setError(
         "Face attendance is not enrolled for this account. Ask HR to enroll your face before punching in or out.",
+      );
+      return;
+    }
+    if (!faceProfile.profileImageUrl || referencePhotoFailed) {
+      setError(
+        "The enrolled face photo is unavailable, so the employee cannot be visually verified. Ask HR to re-enroll the face photo.",
       );
       return;
     }
@@ -324,7 +370,7 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
       const frames: Blob[] = [];
       try {
         setScanMessage("Look straight at the camera.");
-        await wait(800);
+        await wait(500);
         if (!isCurrent) return;
         frames.push(await captureFaceSnapshot(video));
         if (!isCurrent) return;
@@ -334,7 +380,7 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
         frames.push(await captureFaceSnapshot(video));
         if (!isCurrent) return;
         setScanMessage("Return to the center and look straight at the camera.");
-        await wait(900);
+        await wait(500);
         if (!isCurrent) return;
         frames.push(await captureFaceSnapshot(video));
 
@@ -353,6 +399,7 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
         attendanceSignatureRef.current =
           getAttendanceSignature(nextRecord);
         setRecord(nextRecord);
+        setFaceScanResult("matched");
         setLocationConsent(Boolean(nextRecord.locationTrackingConsentAt));
         window.dispatchEvent(new Event("attendance:record-updated"));
         setScanMessage(
@@ -369,6 +416,9 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
         stopCamera();
       } catch (scanError) {
         if (isCurrent) {
+          if (hasApiErrorCode(scanError, "FACE_NOT_MATCHED")) {
+            setFaceScanResult("not-matched");
+          }
           setError(extractErrorMessage(scanError));
           stopCamera();
         }
@@ -468,7 +518,9 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
                   isLoading ||
                   isPunching ||
                   !attendanceMode ||
-                  !faceProfile?.hasFaceProfile
+                  !faceProfile?.hasFaceProfile ||
+                  !faceProfile.profileImageUrl ||
+                  referencePhotoFailed
                 }
               >
                 <ScanFace className="h-4 w-4" aria-hidden="true" />
@@ -508,6 +560,45 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
           </label>
         )}
 
+        {allowFace && faceProfile?.hasFaceProfile && !isPunchedOut && (
+          <div className="flex items-center gap-4 rounded-xl border border-primary-100 bg-white/70 p-3 dark:border-night-line dark:bg-night-panel/80">
+            {faceProfile.profileImageUrl && !referencePhotoFailed ? (
+              <img
+                src={faceProfile.profileImageUrl}
+                alt={`Enrolled face reference for ${employeeIdentity?.name ?? "employee"}`}
+                className="h-20 w-20 shrink-0 rounded-lg border border-primary-200 object-cover dark:border-night-line"
+                onError={() => setReferencePhotoFailed(true)}
+              />
+            ) : (
+              <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-xs text-primary-500 dark:bg-night-raised dark:text-ink-muted">
+                No photo
+              </div>
+            )}
+            <div className="min-w-0">
+              <p className="text-xs font-semibold uppercase tracking-wide text-primary-500 dark:text-ink-muted">
+                Employee being verified
+              </p>
+              <p className="mt-1 truncate font-medium text-primary-900 dark:text-ink">
+                {employeeIdentity?.name ?? "Your employee profile"}
+              </p>
+              {employeeIdentity?.employeeCode && (
+                <p className="text-xs text-primary-500 dark:text-ink-muted">
+                  {employeeIdentity.employeeCode}
+                </p>
+              )}
+              <p className="mt-1 text-xs text-primary-500 dark:text-ink-muted">
+                The live scan is checked against this enrolled photo.
+              </p>
+              {(!faceProfile.profileImageUrl || referencePhotoFailed) && (
+                <p className="mt-1 text-xs font-medium text-rose-700 dark:text-rose-300">
+                  Reference photo unavailable. Ask HR to re-enroll it before
+                  scanning.
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+
         {allowFace &&
           attendanceMode === "FACE_WITH_LOCATION" &&
           !isPunchedOut && (
@@ -539,6 +630,20 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
               your consent before recording attendance.
             </p>
           )}
+        {faceScanResult && (
+          <p
+            className={`rounded-xl border px-4 py-3 text-sm font-semibold ${
+              faceScanResult === "matched"
+                ? "border-emerald-100 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-950/40 dark:text-emerald-300"
+                : "border-rose-100 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-950/40 dark:text-rose-200"
+            }`}
+            role="status"
+          >
+            {faceScanResult === "matched"
+              ? `YES — ${employeeIdentity?.name ?? "Employee"} matched the enrolled photo. Attendance was recorded.`
+              : `NO — Face did not match ${employeeIdentity?.name ?? "the enrolled employee"}. Attendance was not recorded.`}
+          </p>
+        )}
 
         {cameraStream && (
           <div className="space-y-3">
