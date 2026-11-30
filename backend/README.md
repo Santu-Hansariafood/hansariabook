@@ -16,6 +16,10 @@ For production, set the same variables through the hosting provider's secret/env
 
 For development only, set `DEMO_ADMIN_EMAIL` and a six-digit `DEMO_ADMIN_OTP` in the root `.env`. From `backend`, explicitly set `NODE_ENV=development` for the seed command (for example, in PowerShell run `$env:NODE_ENV='development'; npm run seed; Remove-Item Env:NODE_ENV`). The development login page shows a button to fill the demo email and OTP from the backend. The fixed OTP is accepted only for the seeded demo admin account; the application rejects these settings in production. Never use a real administrator account for this demo flow.
 
+### Creating the production super-admin
+
+Run `npm run seed:superadmin` from `backend` on the production server with `NODE_ENV=production`, `SUPER_ADMIN_EMAIL`, and `SUPER_ADMIN_NAME` set in the process environment. The script creates only a super-admin account, hashes a generated random password, and leaves OTP sign-in to the configured email service. It does not change an existing account: if the email belongs to a non-super-admin, it stops; if it is already a super-admin, it makes no changes. Configure SMTP and verify that the account owner can receive OTP email before running it.
+
 ## Production release checklist
 
 - Build the API with `npm run build` and the web app with `npm run build`. Start the compiled API with `npm start`; it defaults `NODE_ENV` to `production` if the host has not set it. Use `npm run dev` only for local development.

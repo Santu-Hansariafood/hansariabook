@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "seed": "tsx src/scripts/seed.ts",
+    "seed:superadmin": "tsx src/scripts/seedSuperAdmin.ts",
     "build": "tsc",
     "start": "node -e \"process.env.NODE_ENV=process.env.NODE_ENV||'production';require('./dist/server.js')\"",
     "db:indexes": "tsx src/scripts/createIndexes.ts",
