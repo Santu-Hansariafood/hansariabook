@@ -4,8 +4,10 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import ProtectedRoute from "./components/ProtectedRoute";
 import AppLayout from "./components/layout/AppLayout";
 import Loading from "./components/ui/Loading";
+import RouteMetadata from "./components/RouteMetadata";
 import { useAuth } from "./context/AuthContext";
 
+const PublicHome = lazy(() => import("./pages/PublicHome"));
 const Login = lazy(() => import("./pages/Login"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const LegalPolicyPage = lazy(() => import("./pages/LegalPolicyPage"));
@@ -43,15 +45,18 @@ const SuperAdminDashboard = lazy(
 
 const RouteFallback = () => <Loading fullscreen />;
 
-const HomeRedirect = () => {
+const HomeRoute = () => {
   const { user } = useAuth();
-  const home =
-    user?.role === "admin" || user?.role === "hr"
-      ? "/admin"
-      : user?.role === "superadmin"
-        ? "/super-admin"
-        : "/dashboard";
-  return <Navigate to={home} replace />;
+  if (user) {
+    const home =
+      user.role === "admin" || user.role === "hr"
+        ? "/admin"
+        : user.role === "superadmin"
+          ? "/super-admin"
+          : "/dashboard";
+    return <Navigate to={home} replace />;
+  }
+  return <PublicHome />;
 };
 
 const DashboardRoute = () => {
@@ -119,8 +124,10 @@ const SuperAdminRoute = () => {
 function App() {
   return (
     <ErrorBoundary>
+      <RouteMetadata />
       <Suspense fallback={<RouteFallback />}>
         <Routes>
+          <Route path="/" element={<HomeRoute />} />
           <Route path="/login" element={<Login />} />
           <Route
             path="/privacy-policy"
@@ -141,7 +148,6 @@ function App() {
 
           <Route element={<ProtectedRoute />}>
             <Route element={<AppLayout />}>
-              <Route path="/" element={<HomeRedirect />} />
               <Route path="/dashboard" element={<DashboardRoute />} />
               <Route path="/attendance" element={<AttendancePage />} />
               <Route path="/overtime" element={<OvertimeTimesheetPage />} />

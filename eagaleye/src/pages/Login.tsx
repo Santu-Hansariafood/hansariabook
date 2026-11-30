@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useNavigate, useLocation, Navigate } from "react-router-dom";
 import { ShieldCheck, MailCheck } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
@@ -44,6 +44,7 @@ const Login = () => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [otp, setOtp] = useState("");
+  const [otpFocused, setOtpFocused] = useState(false);
   const [mode, setMode] = useState<LoginMode>(isSuperHost ? "password" : "otp");
   const [otpRequested, setOtpRequested] = useState(false);
   const [otpLoading, setOtpLoading] = useState(false);
@@ -53,6 +54,7 @@ const Login = () => {
     otp: string;
   } | null>(null);
   const [demoAdminError, setDemoAdminError] = useState("");
+  const otpInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!import.meta.env.DEV) return;
@@ -104,7 +106,9 @@ const Login = () => {
     try {
       const { message } = await authService.requestOtp(email);
       setOtpRequested(true);
+      setOtp("");
       showToast(message, "success");
+      window.requestAnimationFrame(() => otpInputRef.current?.focus());
     } catch (error) {
       const message = extractErrorMessage(error);
       setFormError(message);
@@ -130,8 +134,8 @@ const Login = () => {
         return;
       }
 
-      if (!otp) {
-        setFormError("Enter the OTP from your email to continue.");
+      if (!/^\d{6}$/.test(otp)) {
+        setFormError("Enter the complete 6-digit OTP from your email.");
         return;
       }
 
@@ -174,14 +178,16 @@ const Login = () => {
         </p>
       </aside>
 
-      <div className="flex items-center justify-center px-4 py-10 sm:px-8">
+      <div className="flex min-h-[100dvh] items-center justify-center px-4 py-8 sm:px-8 sm:py-10">
         <div className="w-full max-w-md">
-          <div className="mb-8 lg:hidden">
+          <div className="mb-8 flex justify-center lg:hidden">
             <BrandMark tone="light" />
           </div>
-          <p className="page-kicker">Welcome back</p>
-          <h1 className="page-title">Sign in</h1>
-          <p className="page-subtitle">Use your work email to continue.</p>
+          <p className="page-kicker text-center lg:text-left">Welcome back</p>
+          <h1 className="page-title text-center lg:text-left">Sign in</h1>
+          <p className="page-subtitle text-center lg:text-left">
+            Use your work email to continue.
+          </p>
           {import.meta.env.DEV && demoAdmin && (
             <div className="mt-5 rounded-xl border border-primary-200 bg-primary-50/60 p-4 text-sm dark:border-night-line dark:bg-night-panel/60">
               <p className="font-semibold text-primary-900 dark:text-ink">
@@ -206,7 +212,10 @@ const Login = () => {
             </div>
           )}
           {import.meta.env.DEV && demoAdminError && (
-            <p className="mt-4 text-sm text-amber-700 dark:text-amber-300" role="status">
+            <p
+              className="mt-4 text-center text-sm text-amber-700 dark:text-amber-300 lg:text-left"
+              role="status"
+            >
               {demoAdminError}
             </p>
           )}
@@ -292,18 +301,68 @@ const Login = () => {
                         : "Request OTP"}
                   </button>
                 </div>
-                <InputField
-                  id="otp"
-                  label="OTP code"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  value={otp}
-                  onChange={(e) =>
-                    setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
-                  }
-                  placeholder="123456"
-                />
+                <div className="space-y-2">
+                  <label
+                        htmlFor="otp"
+                        className="block text-sm font-medium text-primary-800 dark:text-ink-soft"
+                  >
+                        6-digit verification code
+                  </label>
+                  <div className="relative">
+                        <div
+                          className="grid grid-cols-6 gap-2"
+                          aria-hidden="true"
+                        >
+                          {Array.from({ length: 6 }, (_, index) => {
+                            const isCurrent =
+                              otpFocused && otp.length < 6 && index === otp.length;
+                            return (
+                              <div
+                                key={index}
+                                className={`flex h-14 min-w-0 items-center justify-center rounded-xl border-2 text-xl font-semibold transition-colors ${
+                                  isCurrent
+                                    ? "border-secondary-400 bg-secondary-50 ring-4 ring-secondary-200/60 dark:bg-secondary-400/10 dark:ring-secondary-400/20"
+                                    : otp[index]
+                                      ? "border-primary-300 bg-white text-primary-900 dark:border-night-line dark:bg-night-raised dark:text-ink"
+                                      : "border-primary-200 bg-white/70 text-primary-900 dark:border-night-line dark:bg-night-panel"
+                                }`}
+                              >
+                                {otp[index] ?? ""}
+                              </div>
+                            );
+                          })}
+                        </div>
+                        <input
+                          ref={otpInputRef}
+                          id="otp"
+                          name="otp"
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          pattern="[0-9]*"
+                          maxLength={6}
+                          aria-label="6-digit verification code"
+                          aria-describedby="otp-help"
+                          value={otp}
+                          onChange={(event) =>
+                            setOtp(
+                              event.target.value.replace(/\D/g, "").slice(0, 6),
+                            )
+                          }
+                          onFocus={() => setOtpFocused(true)}
+                          onBlur={() => setOtpFocused(false)}
+                          className="absolute inset-0 h-full w-full cursor-text opacity-0"
+                        />
+                  </div>
+                  <p
+                        id="otp-help"
+                        className="text-xs leading-5 text-primary-500 dark:text-ink-muted"
+                  >
+                        {otpRequested
+                          ? "Enter the code sent to your email. Your device may offer to fill it automatically."
+                          : "Request a code to sign in. Paste the 6 digits or use your device's one-time-code suggestion."}
+                  </p>
+                </div>
               </div>
             )}
 
@@ -314,7 +373,9 @@ const Login = () => {
               isLoading={isLoading}
               disabled={
                 !email ||
-                (isSuperHost && mode === "password" ? !password : !otp) ||
+                (isSuperHost && mode === "password"
+                  ? !password
+                  : otp.length !== 6) ||
                 isLoading
               }
             >

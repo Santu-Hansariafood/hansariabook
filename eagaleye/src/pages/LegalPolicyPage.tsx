@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import policies from "../data/legalPolicies.json";
 
 type LegalPolicySlug = keyof typeof policies;
@@ -9,14 +8,6 @@ interface LegalPolicyPageProps {
 
 const LegalPolicyPage = ({ slug }: LegalPolicyPageProps) => {
   const policy = policies[slug];
-
-  useEffect(() => {
-    const previousTitle = document.title;
-    document.title = `${policy.title} | Hansaria Book`;
-    return () => {
-      document.title = previousTitle;
-    };
-  }, [policy.title]);
 
   return (
     <main className="mx-auto min-h-screen w-full max-w-4xl px-4 py-10 sm:px-8 sm:py-16">
