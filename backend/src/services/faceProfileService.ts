@@ -2,6 +2,14 @@ import { randomUUID } from "node:crypto";
 import AttendanceFaceImageRegistry from "../models/AttendanceFaceImageRegistry";
 import EmployeeFaceProfile from "../models/EmployeeFaceProfile";
 import { getSupabaseClient } from "./supabaseClient";
+import {
+  fetchSpaceByteImageReference,
+  getSpaceByteImageUrl,
+  isSpaceByteReferenceForScope,
+  isSpaceByteStorageConfigured,
+  isSpaceByteStorageReference,
+  uploadSpaceByteImage,
+} from "./spaceByteStorageService";
 
 type FaceProfileMetadata = {
   hasFaceProfile: boolean;
@@ -12,6 +20,7 @@ const attendanceFaceBucket = "attendance-face-images";
 const employeeFaceBucket = "employee-face-profiles";
 
 export const isFaceStorageConfigured = () =>
+  isSpaceByteStorageConfigured() ||
   Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
 
 export const validateFaceEmbedding = (value: unknown) => {
@@ -82,27 +91,20 @@ export const saveFaceProfile = async (
   const embedding = validateFaceEmbedding(value);
   const consentAt = new Date().toISOString();
   const existing = await getStoredProfile(tenantId, employeeId);
-  const client = getSupabaseClient();
   const extension =
     image.mimeType === "image/jpeg"
       ? "jpg"
       : image.mimeType === "image/png"
         ? "png"
         : "webp";
-  const imagePath = `${tenantId}/${employeeId}/${randomUUID()}.${extension}`;
-  const { error: uploadError } = await client.storage
-    .from(employeeFaceBucket)
-    .upload(imagePath, new Uint8Array(image.buffer).buffer, {
-      contentType: image.mimeType,
-      upsert: false,
-    });
-  if (uploadError) {
-    console.error(
-      "Unable to upload employee face profile image to Supabase:",
-      uploadError.message,
-    );
-    throw { statusCode: 502, message: "Unable to save the face profile image" };
-  }
+  const imagePath = await uploadSpaceByteImage({
+    scope: `employee-face-profiles/${tenantId}/${employeeId}`,
+    fileName: `${randomUUID()}.${extension}`,
+    buffer: image.buffer,
+    mimeType: image.mimeType,
+    maxWidth: 640,
+    maxHeight: 640,
+  });
 
   try {
     await EmployeeFaceProfile.findOneAndUpdate(
@@ -121,26 +123,26 @@ export const saveFaceProfile = async (
       "Unable to save employee face profile to MongoDB:",
       error,
     );
-    const { error: cleanupError } = await client.storage
-      .from(employeeFaceBucket)
-      .remove([imagePath]);
-    if (cleanupError) {
-      console.error(
-        "Unable to clean up failed employee face profile upload:",
-        cleanupError.message,
-      );
-    }
+    console.warn(
+      "SpaceByte face profile upload could not be removed after the MongoDB save failed",
+    );
     throw { statusCode: 502, message: "Unable to save the face profile" };
   }
   if (existing?.profileImagePath) {
-    const { error: cleanupError } = await client.storage
-      .from(employeeFaceBucket)
-      .remove([existing.profileImagePath]);
-    if (cleanupError) {
-      console.error(
-        "Unable to remove the replaced employee face profile image:",
-        cleanupError.message,
+    if (isSpaceByteStorageReference(existing.profileImagePath)) {
+      console.warn(
+        "Replaced SpaceByte face profile image remains remotely stored; remote deletion is not configured",
       );
+    } else {
+      const { error: cleanupError } = await getSupabaseClient()
+        .storage.from(employeeFaceBucket)
+        .remove([existing.profileImagePath]);
+      if (cleanupError) {
+        console.error(
+          "Unable to remove the replaced employee face profile image:",
+          cleanupError.message,
+        );
+      }
     }
   }
   return { hasFaceProfile: true, consentAt };
@@ -150,7 +152,6 @@ export const deleteFaceProfile = async (
   tenantId: string,
   employeeId: string,
 ) => {
-  const client = getSupabaseClient();
   const profile = await getStoredProfile(tenantId, employeeId);
   try {
     await EmployeeFaceProfile.deleteOne({ tenantId, employeeId }).exec();
@@ -162,19 +163,25 @@ export const deleteFaceProfile = async (
     throw { statusCode: 502, message: "Unable to remove the face profile" };
   }
   if (profile?.profileImagePath) {
-    const { error: imageError } = await client.storage
-      .from(employeeFaceBucket)
-      .remove([profile.profileImagePath]);
-    if (imageError) {
-      console.error(
-        "Unable to delete employee face profile image from Supabase:",
-        imageError.message,
+    if (isSpaceByteStorageReference(profile.profileImagePath)) {
+      console.warn(
+        "Deleted SpaceByte face profile reference remains remotely stored; remote deletion is not configured",
       );
-      throw {
-        statusCode: 502,
-        message:
-          "The face template was removed, but its stored image could not be deleted",
-      };
+    } else {
+      const { error: imageError } = await getSupabaseClient()
+        .storage.from(employeeFaceBucket)
+        .remove([profile.profileImagePath]);
+      if (imageError) {
+        console.error(
+          "Unable to delete employee face profile image from Supabase:",
+          imageError.message,
+        );
+        throw {
+          statusCode: 502,
+          message:
+            "The face template was removed, but its stored image could not be deleted",
+        };
+      }
     }
   }
 };
@@ -189,11 +196,17 @@ export const uploadAttendanceFaceImage = async (
   const month = String(attendanceDate.getMonth() + 1).padStart(2, "0");
   const day = String(attendanceDate.getDate()).padStart(2, "0");
   const datePath = `${year}/${month}/${day}`;
-  const path = `${tenantId}/${employeeId}/${datePath}/${randomUUID()}.jpg`;
-  const client = getSupabaseClient();
+  const imagePath = await uploadSpaceByteImage({
+    scope: `attendance-face-images/${tenantId}/${employeeId}/${datePath}`,
+    fileName: `${randomUUID()}.jpg`,
+    buffer: image,
+    mimeType: "image/jpeg",
+    maxWidth: 640,
+    maxHeight: 640,
+  });
   try {
     await AttendanceFaceImageRegistry.create({
-      objectPath: path,
+      objectPath: imagePath,
       tenantId,
       employeeId,
     });
@@ -202,34 +215,15 @@ export const uploadAttendanceFaceImage = async (
       "Unable to register verified attendance face image in MongoDB:",
       error,
     );
-    throw {
-      statusCode: 502,
-      message: "Face image storage is unavailable; attendance was not recorded",
-    };
-  }
-  const body = new Uint8Array(image).buffer;
-  const { error: uploadError } = await client.storage
-    .from(attendanceFaceBucket)
-    .upload(path, body, { contentType: "image/jpeg", upsert: false });
-  if (uploadError) {
-    console.error(
-      "Unable to upload verified attendance face image to Supabase:",
-      uploadError.message,
+    console.warn(
+      "SpaceByte attendance image could not be removed after the MongoDB retention record failed",
     );
-    try {
-      await deleteAttendanceFaceImages([path]);
-    } catch (cleanupError) {
-      console.error(
-        "Unable to clean up failed attendance face image upload:",
-        cleanupError,
-      );
-    }
     throw {
       statusCode: 502,
       message: "Face image storage is unavailable; attendance was not recorded",
     };
   }
-  return path;
+  return imagePath;
 };
 
 export const getAttendanceFaceImageUrl = async (
@@ -237,6 +231,20 @@ export const getAttendanceFaceImageUrl = async (
   employeeId: string,
   path: string,
 ) => {
+  if (
+    isSpaceByteReferenceForScope(
+      path,
+      `attendance-face-images/${tenantId}/${employeeId}`,
+    )
+  ) {
+    return getSpaceByteImageUrl(path);
+  }
+  if (isSpaceByteStorageReference(path)) {
+    throw {
+      statusCode: 500,
+      message: "Attendance face image reference is invalid",
+    };
+  }
   if (!path.startsWith(`${tenantId}/${employeeId}/`)) {
     throw {
       statusCode: 500,
@@ -261,19 +269,27 @@ export const getAttendanceFaceImageUrl = async (
 
 export const deleteAttendanceFaceImages = async (paths: string[]) => {
   if (paths.length === 0) return;
-  const client = getSupabaseClient();
-  const { error: storageError } = await client.storage
-    .from(attendanceFaceBucket)
-    .remove(paths);
-  if (storageError) {
-    console.error(
-      "Unable to delete expired attendance face images from Supabase:",
-      storageError.message,
+  const legacyPaths = paths.filter((path) => !isSpaceByteStorageReference(path));
+  const spaceBytePaths = paths.filter(isSpaceByteStorageReference);
+  if (spaceBytePaths.length > 0) {
+    console.warn(
+      `${spaceBytePaths.length} expired SpaceByte attendance image(s) will remain remotely stored because remote deletion is not configured`,
     );
-    throw {
-      statusCode: 502,
-      message: "Unable to remove expired attendance face images",
-    };
+  }
+  if (legacyPaths.length > 0) {
+    const { error: storageError } = await getSupabaseClient()
+      .storage.from(attendanceFaceBucket)
+      .remove(legacyPaths);
+    if (storageError) {
+      console.error(
+        "Unable to delete expired attendance face images from Supabase:",
+        storageError.message,
+      );
+      throw {
+        statusCode: 502,
+        message: "Unable to remove expired attendance face images",
+      };
+    }
   }
   try {
     await AttendanceFaceImageRegistry.deleteMany({

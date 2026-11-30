@@ -6,6 +6,7 @@ import {
   bulkImportEmployees,
   getEmployee,
   getEmployeeProfilePhoto,
+  uploadEmployeeProfilePhoto,
   getEmployeeFaceProfile,
   saveEmployeeFaceProfile,
   deleteEmployeeFaceProfile,
@@ -32,6 +33,33 @@ const faceProfileImageUpload = multer({
     fieldSize: 64 * 1024,
   },
 }).single("image");
+const profilePhotoUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 5 * 1024 * 1024,
+    files: 1,
+    fields: 0,
+  },
+}).single("image");
+
+const uploadProfilePhoto = (req, res, next) => {
+  profilePhotoUpload(req, res, (error) => {
+    if (error?.code === "LIMIT_FILE_SIZE") {
+      return next({
+        statusCode: 413,
+        message: "Profile photo must be smaller than 5 MB",
+      });
+    }
+    if (error instanceof multer.MulterError) {
+      return next({
+        statusCode: 400,
+        message: "Invalid profile photo upload",
+      });
+    }
+    if (error) return next(error);
+    next();
+  });
+};
 
 const uploadFaceProfileImage = (req, res, next) => {
   faceProfileImageUpload(req, res, (error) => {
@@ -78,6 +106,7 @@ router.post(
   emailEmployeeSignature,
 );
 router.get("/:id/profile-photo", getEmployeeProfilePhoto);
+router.put("/:id/profile-photo", uploadProfilePhoto, uploadEmployeeProfilePhoto);
 router.get("/:id/face-profile", getEmployeeFaceProfile);
 router.post(
   "/:id/face-profile",

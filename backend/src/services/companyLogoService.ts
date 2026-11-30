@@ -1,5 +1,12 @@
 import { randomUUID } from "node:crypto";
+import sharp from "sharp";
 import { getSupabaseClient } from "./supabaseClient";
+import {
+  fetchSpaceByteImageReference,
+  getSpaceByteImageUrl,
+  isSpaceByteStorageReference,
+  uploadSpaceByteImage,
+} from "./spaceByteStorageService";
 
 const companyLogoBucket = "company-logos";
 
@@ -35,26 +42,27 @@ export const uploadCompanyLogo = async (
       message: "Upload a valid JPEG or PNG company logo",
     };
   }
-  const path = `${tenantId}/${randomUUID()}.${extension}`;
-  const client = getSupabaseClient();
-  const { error } = await client.storage
-    .from(companyLogoBucket)
-    .upload(path, new Uint8Array(image.buffer).buffer, {
-      contentType: image.mimeType,
-      upsert: false,
-    });
-  if (error) {
-    console.error("Unable to upload company logo to Supabase:", error.message);
-    throw { statusCode: 502, message: "Unable to save the company logo" };
-  }
-  return path;
+  return uploadSpaceByteImage({
+    scope: `company-logos/${tenantId}`,
+    fileName: `${randomUUID()}.${extension}`,
+    buffer: image.buffer,
+    mimeType: image.mimeType,
+    maxWidth: 1200,
+    maxHeight: 1200,
+  });
 };
 
 export const getCompanyLogoUrl = (path: string) =>
-  getSupabaseClient().storage.from(companyLogoBucket).getPublicUrl(path).data
-    .publicUrl;
+  isSpaceByteStorageReference(path)
+    ? getSpaceByteImageUrl(path)
+    : getSupabaseClient().storage.from(companyLogoBucket).getPublicUrl(path).data
+        .publicUrl;
 
 export const downloadCompanyLogo = async (path: string) => {
+  if (isSpaceByteStorageReference(path)) {
+    const image = await fetchSpaceByteImageReference(path);
+    return path.endsWith(".webp") ? sharp(image).png().toBuffer() : image;
+  }
   const { data, error } = await getSupabaseClient()
     .storage.from(companyLogoBucket)
     .download(path);
@@ -69,6 +77,12 @@ export const downloadCompanyLogo = async (path: string) => {
 };
 
 export const deleteCompanyLogo = async (path: string) => {
+  if (isSpaceByteStorageReference(path)) {
+    console.warn(
+      "SpaceByte company logo was replaced or removed; remote deletion is not configured",
+    );
+    return;
+  }
   const { error } = await getSupabaseClient()
     .storage.from(companyLogoBucket)
     .remove([path]);

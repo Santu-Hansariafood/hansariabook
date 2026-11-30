@@ -11,6 +11,13 @@ import {
 } from "../services/employeeCountService";
 import * as faceProfileService from "../services/faceProfileService";
 import {
+  deleteEmployeeProfilePhoto,
+  getEmployeeProfilePhotoUrl,
+  isEmployeeProfilePhotoPath,
+  resolveEmployeeProfilePhoto,
+  uploadEmployeeProfilePhoto as uploadProfilePhotoToStorage,
+} from "../services/employeeProfilePhotoService";
+import {
   assertEnrollmentFaceIsLive,
   extractFaceFrame,
 } from "../services/faceVerificationService";
@@ -131,13 +138,16 @@ export const listEmployees = async (req, res) => {
       ?.title,
     shiftName: shiftsById.get(String(employee.shiftId))?.name,
   }));
+  const employeesWithProfilePhotos = await Promise.all(
+    itemsWithLabels.map(resolveEmployeeProfilePhoto),
+  );
   const total = await Employee.countDocuments(filter);
   res
     .status(200)
     .json({
       success: true,
       data: {
-        items: itemsWithLabels,
+        items: employeesWithProfilePhotos,
         pagination: { page, limit, total, pages: Math.ceil(total / limit) },
       },
     });
@@ -177,6 +187,12 @@ export const createEmployee = async (req, res) => {
     typeof name === "string" ? name.trim() : "";
   const normalizedMobile = normalizeEmployeeMobile(mobile);
   const normalizedPfUan = typeof pfUan === "string" ? pfUan.trim() : "";
+  if (profilePhoto) {
+    throw {
+      statusCode: 400,
+      message: "Upload employee profile photos using the profile-photo endpoint",
+    };
+  }
   if (
     bloodGroup !== undefined &&
     bloodGroup !== "" &&
@@ -347,7 +363,6 @@ export const createEmployee = async (req, res) => {
         ...(esicNumber && { esicNumber }),
         ...(insuranceProvider && { insuranceProvider }),
         ...(insurancePolicyNumber && { insurancePolicyNumber }),
-        ...(profilePhoto && { profilePhoto }),
         ...(reportingManagerId && { reportingManagerId }),
       };
       try {
@@ -416,7 +431,7 @@ export const createEmployee = async (req, res) => {
     .json({
       success: true,
       data: {
-        ...created.toObject(),
+        ...(await resolveEmployeeProfilePhoto(created)),
         accountLinked,
       },
     });
@@ -819,7 +834,10 @@ export const getEmployee = async (req, res) => {
   if (!employee) {
     throw { statusCode: 404, message: "Employee not found" };
   }
-  res.status(200).json({ success: true, data: employee });
+  res.status(200).json({
+    success: true,
+    data: await resolveEmployeeProfilePhoto(employee),
+  });
 };
 
 export const getEmployeeProfilePhoto = async (req, res) => {
@@ -832,13 +850,89 @@ export const getEmployeeProfilePhoto = async (req, res) => {
   const employee = await Employee.findOne({
     _id: req.params.id,
     tenantId: req.user.tenantId,
-  }).select("profilePhoto");
+  }).select("tenantId profilePhoto");
   if (!employee) {
     throw { statusCode: 404, message: "Employee not found" };
   }
+  const profilePhoto =
+    employee.profilePhoto &&
+    isEmployeeProfilePhotoPath(
+      employee.tenantId.toString(),
+      employee._id.toString(),
+      employee.profilePhoto,
+    )
+      ? await getEmployeeProfilePhotoUrl(employee.profilePhoto)
+      : employee.profilePhoto ?? null;
   res.status(200).json({
     success: true,
-    data: { profilePhoto: employee.profilePhoto ?? null },
+    data: { profilePhoto },
+  });
+};
+
+export const uploadEmployeeProfilePhoto = async (req, res) => {
+  if (
+    req.user.role === "employee" &&
+    req.user.employeeId !== req.params.id
+  ) {
+    throw {
+      statusCode: 403,
+      message: "You can only update your own employee profile photo",
+    };
+  }
+  if (!["admin", "hr", "employee"].includes(req.user.role)) {
+    throw { statusCode: 403, message: "Profile photo upload is not available" };
+  }
+  if (!req.file) {
+    throw { statusCode: 400, message: "A profile photo image is required" };
+  }
+  const employee = await Employee.findOne({
+    _id: req.params.id,
+    tenantId: req.user.tenantId,
+    isActive: true,
+  });
+  if (!employee) {
+    throw { statusCode: 404, message: "Active employee not found" };
+  }
+  const tenantId = employee.tenantId.toString();
+  const employeeId = employee._id.toString();
+  const newPath = await uploadProfilePhotoToStorage(
+    tenantId,
+    employeeId,
+    { buffer: req.file.buffer, mimeType: req.file.mimetype },
+  );
+  const previousPath = employee.profilePhoto;
+  try {
+    employee.profilePhoto = newPath;
+    await employee.save();
+  } catch (error) {
+    try {
+      await deleteEmployeeProfilePhoto(newPath);
+    } catch (cleanupError) {
+      console.error(
+        "Unable to clean up failed employee profile photo upload:",
+        cleanupError,
+      );
+    }
+    throw error;
+  }
+  if (
+    previousPath &&
+    isEmployeeProfilePhotoPath(tenantId, employeeId, previousPath)
+  ) {
+    try {
+      await deleteEmployeeProfilePhoto(previousPath);
+    } catch (cleanupError) {
+      console.error(
+        "Unable to remove replaced employee profile photo:",
+        cleanupError,
+      );
+    }
+  }
+  res.status(200).json({
+    success: true,
+    data: {
+      profilePhoto: await getEmployeeProfilePhotoUrl(newPath),
+    },
   });
 };
 
@@ -1058,10 +1152,21 @@ export const updateEmployee = async (req, res) => {
     _id: req.params.id,
     tenantId: req.user.tenantId,
   }).select(
-    "branchId departmentId designationId reportingManagerId shiftId ifscCode",
+    "branchId departmentId designationId reportingManagerId shiftId ifscCode profilePhoto",
   );
   if (!currentEmployee) {
     throw { statusCode: 404, message: "Employee not found" };
+  }
+  if (
+    profilePhoto !== undefined &&
+    profilePhoto !== null &&
+    profilePhoto !== "" &&
+    profilePhoto !== currentEmployee.profilePhoto
+  ) {
+    throw {
+      statusCode: 400,
+      message: "Upload employee profile photos using the profile-photo endpoint",
+    };
   }
   const privateData = prepareEmployeePrivateData(req.body, false);
   const bankDetails =
@@ -1182,7 +1287,6 @@ export const updateEmployee = async (req, res) => {
     ...(esicNumber && { esicNumber }),
     ...(insuranceProvider && { insuranceProvider }),
     ...(insurancePolicyNumber && { insurancePolicyNumber }),
-    ...(profilePhoto && { profilePhoto }),
     ...(joiningDate !== undefined && { joiningDate }),
     ...(branchId && { branchId }),
     ...(departmentId && { departmentId }),
@@ -1213,6 +1317,24 @@ export const updateEmployee = async (req, res) => {
   if (!employee) {
     throw { statusCode: 404, message: "Employee not found" };
   }
+  if (
+    (profilePhoto === null || profilePhoto === "") &&
+    currentEmployee.profilePhoto &&
+    isEmployeeProfilePhotoPath(
+      currentEmployee.tenantId.toString(),
+      currentEmployee._id.toString(),
+      currentEmployee.profilePhoto,
+    )
+  ) {
+    try {
+      await deleteEmployeeProfilePhoto(currentEmployee.profilePhoto);
+    } catch (cleanupError) {
+      console.error(
+        "Unable to remove cleared employee profile photo:",
+        cleanupError,
+      );
+    }
+  }
   const accountLinked = await linkMatchingEmployeeAccount(
     employee,
     normalizedEmail,
@@ -1226,7 +1348,7 @@ export const updateEmployee = async (req, res) => {
     .json({
       success: true,
       data: {
-        ...employee.toObject(),
+        ...(await resolveEmployeeProfilePhoto(employee)),
         accountLinked,
         ...(payslipDelivery && { payslipDelivery }),
       },

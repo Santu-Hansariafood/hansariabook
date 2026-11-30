@@ -7,6 +7,7 @@ import swaggerUi from "swagger-ui-express";
 import { getAllowedOrigins, getTrustProxyHops } from "./config/environment";
 import { swaggerSpec } from "./config/swagger";
 import { errorHandler } from "./middleware/errorHandler";
+import { getSpaceByteMedia } from "./controllers/spaceByteMediaController";
 import {
   assignRequestId,
   validateRequestKeys,
@@ -64,6 +65,7 @@ app.use(
 app.use(validateRequestKeys);
 app.use("/api", validateObjectIdReferences);
 app.use("/uploads", express.static(path.join(__dirname, "../uploads")));
+app.get("/media/spacebyte/:fileId", getSpaceByteMedia);
 
 app.get("/health", (req, res) => {
   const databaseReady = mongoose.connection.readyState === 1;

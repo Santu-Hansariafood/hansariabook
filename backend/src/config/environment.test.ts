@@ -19,6 +19,11 @@ const environmentKeys = [
   "SMTP_SECURE",
   "SUPABASE_URL",
   "SUPABASE_SERVICE_ROLE_KEY",
+  "SPACEBYTE_ENDPOINT",
+  "SPACEBYTE_API_TOKEN",
+  "SPACEBYTE_BUCKET",
+  "SPACEBYTE_REGION",
+  "SPACEBYTE_BASE_URL",
   "GOOGLE_CLIENT_ID",
   "GOOGLE_CLIENT_SECRET",
   "GOOGLE_OAUTH_REDIRECT_URI",
@@ -74,6 +79,24 @@ test("allows a callback URL alone when Google Calendar is not enabled", () => {
     {
       GOOGLE_OAUTH_REDIRECT_URI:
         "http://localhost:10000/api/calendar/google/callback",
+    },
+    () => assert.doesNotThrow(validateEnvironment),
+  );
+});
+
+test("requires complete SpaceByte storage settings when any are configured", () => {
+  withEnvironment(
+    { SPACEBYTE_ENDPOINT: "https://spacebyte.in/api/v1" },
+    () => assert.throws(validateEnvironment, /SPACEBYTE_API_TOKEN/),
+  );
+});
+
+test("validates configured SpaceByte endpoint and bucket settings", () => {
+  withEnvironment(
+    {
+      SPACEBYTE_ENDPOINT: "https://spacebyte.in/api/v1",
+      SPACEBYTE_API_TOKEN: "private-token",
+      SPACEBYTE_BUCKET: "hansariabook",
     },
     () => assert.doesNotThrow(validateEnvironment),
   );

@@ -127,6 +127,45 @@ export const validateEnvironment = () => {
     }
   }
 
+  const spaceByteCredentials = [
+    "SPACEBYTE_ENDPOINT",
+    "SPACEBYTE_API_TOKEN",
+    "SPACEBYTE_BUCKET",
+  ];
+  const configuredSpaceByteCredentials = spaceByteCredentials.filter((name) =>
+    Boolean(process.env[name]?.trim()),
+  );
+  if (
+    configuredSpaceByteCredentials.length > 0 &&
+    configuredSpaceByteCredentials.length !== spaceByteCredentials.length
+  ) {
+    throw new Error(
+      "SPACEBYTE_ENDPOINT, SPACEBYTE_API_TOKEN, and SPACEBYTE_BUCKET must be configured together",
+    );
+  }
+  for (const name of ["SPACEBYTE_ENDPOINT", "SPACEBYTE_BASE_URL"]) {
+    const value = process.env[name]?.trim();
+    if (!value) continue;
+    let parsed: URL;
+    try {
+      parsed = new URL(value);
+    } catch {
+      throw new Error(`${name} must be a valid URL`);
+    }
+    if (
+      !["http:", "https:"].includes(parsed.protocol) ||
+      parsed.username ||
+      parsed.password ||
+      parsed.search ||
+      parsed.hash ||
+      (isProduction() && parsed.protocol !== "https:")
+    ) {
+      throw new Error(
+        `${name} must be an HTTP(S) URL without credentials, query, or fragment and use HTTPS in production`,
+      );
+    }
+  }
+
   const smtpValues = [
     "SMTP_HOST",
     "SMTP_PORT",
@@ -202,6 +241,7 @@ export const validateEnvironment = () => {
     required("DB_NAME");
     required("SUPABASE_URL");
     required("SUPABASE_SERVICE_ROLE_KEY");
+    for (const name of spaceByteCredentials) required(name);
     for (const name of smtpValues) required(name);
   }
 

@@ -15,6 +15,12 @@ const expectedBuckets = [
     mimeTypes: ["image/jpeg", "image/png", "image/webp"],
   },
   {
+    id: "employee-profile-photos",
+    public: false,
+    fileSizeLimit: 5 * 1024 * 1024,
+    mimeTypes: ["image/jpeg", "image/png", "image/webp"],
+  },
+  {
     id: "office-policies",
     public: false,
     fileSizeLimit: 5 * 1024 * 1024,
