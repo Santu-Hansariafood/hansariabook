@@ -136,7 +136,12 @@ const createFaceEngine = async (): Promise<FaceEngine> => {
       filter: { enabled: false },
       face: {
         enabled: true,
-        detector: { enabled: true, rotation: false, maxDetected: 2 },
+        detector: {
+          enabled: true,
+          rotation: false,
+          maxDetected: 2,
+          minConfidence: 0.15,
+        },
         mesh: { enabled: true },
         description: { enabled: false },
         antispoof: { enabled: true },

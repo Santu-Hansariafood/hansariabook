@@ -401,6 +401,8 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
         setScanStage("center");
         setScanMessage("AI is checking your position. Look at the camera.");
         let faceReady = false;
+        let lastGuidanceMessage =
+          "Move your face into view and face the camera.";
         for (let attempt = 0; attempt < maxFaceGuidanceAttempts; attempt += 1) {
           if (!isCurrent) return;
           const guidance = await attendanceService.getFaceCameraGuidance(
@@ -408,6 +410,7 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
             await captureFaceSnapshot(video),
           );
           if (!isCurrent) return;
+          lastGuidanceMessage = guidance.message;
           setScanMessage(guidance.message);
           if (guidance.ready) {
             faceReady = true;
@@ -416,9 +419,7 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
           if (attempt < maxFaceGuidanceAttempts - 1) await wait(750);
         }
         if (!faceReady) {
-          throw new Error(
-            "The AI could not center your face yet. Adjust your position and try again.",
-          );
+          throw new Error(lastGuidanceMessage);
         }
         if (!isCurrent) return;
         setScanMessage("Step 1 of 3 — face found. Look straight at the camera.");
