@@ -5,7 +5,7 @@
       "namespace": "android_app",
       "package_name": "com.creadentdental.hansariabook",
       "sha256_cert_fingerprints": [
-        "REPLACE_WITH_PLAY_APP_SIGNING_CERT_SHA256_FINGERPRINT"
+        "80:39:A0:3B:B3:A3:D2:6D:E7:AF:58:F3:80:52:5A:B2:CB:43:DC:AD:2F:8C:FE:F4:C2:4C:E3:8C:9E:53:A9:68, 34:FF:CC:39:6F:B1:0B:5E:42:51:E3:FD:62:89:C5:3A:D6:07:CE:38:F8:2E:F1:7E:B5:38:E5:B7:81:65:86:30, 79:05:10:EF:95:0F:DB:B3:4B:DB:AB:D7:F5:65:D8:8C:E7:AB:AA:A0:5A:80:C9:04:72:39:9A:42:E1:36:DA:3D"
       ]
     }
   }

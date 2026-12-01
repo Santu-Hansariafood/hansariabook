@@ -127,10 +127,7 @@ const Login = () => {
       if (effectiveMode === "password") {
         const loggedInUser = await login(email, password);
         showToast("Logged in successfully!", "success");
-        navigate(
-          getHomePath(loggedInUser.role),
-          { replace: true },
-        );
+        navigate(getHomePath(loggedInUser.role), { replace: true });
         return;
       }
 
@@ -145,10 +142,7 @@ const Login = () => {
       );
       setSession(token, loggedInUser);
       showToast("Logged in successfully!", "success");
-      navigate(
-        getHomePath(loggedInUser.role),
-        { replace: true },
-      );
+      navigate(getHomePath(loggedInUser.role), { replace: true });
     } catch (error) {
       const message = extractErrorMessage(error);
       setFormError(message);
@@ -269,7 +263,7 @@ const Login = () => {
                 setOtpRequested(false);
                 setOtp("");
               }}
-              placeholder="you@company.com"
+              placeholder="Enter Your Email"
               autoComplete="email"
             />
 
@@ -303,64 +297,61 @@ const Login = () => {
                 </div>
                 <div className="space-y-2">
                   <label
-                        htmlFor="otp"
-                        className="block text-sm font-medium text-primary-800 dark:text-ink-soft"
+                    htmlFor="otp"
+                    className="block text-sm font-medium text-primary-800 dark:text-ink-soft"
                   >
-                        6-digit verification code
+                    6-digit verification code
                   </label>
                   <div className="relative">
-                        <div
-                          className="grid grid-cols-6 gap-2"
-                          aria-hidden="true"
-                        >
-                          {Array.from({ length: 6 }, (_, index) => {
-                            const isCurrent =
-                              otpFocused && otp.length < 6 && index === otp.length;
-                            return (
-                              <div
-                                key={index}
-                                className={`flex h-14 min-w-0 items-center justify-center rounded-xl border-2 text-xl font-semibold transition-colors ${
-                                  isCurrent
-                                    ? "border-secondary-400 bg-secondary-50 ring-4 ring-secondary-200/60 dark:bg-secondary-400/10 dark:ring-secondary-400/20"
-                                    : otp[index]
-                                      ? "border-primary-300 bg-white text-primary-900 dark:border-night-line dark:bg-night-raised dark:text-ink"
-                                      : "border-primary-200 bg-white/70 text-primary-900 dark:border-night-line dark:bg-night-panel"
-                                }`}
-                              >
-                                {otp[index] ?? ""}
-                              </div>
-                            );
-                          })}
-                        </div>
-                        <input
-                          ref={otpInputRef}
-                          id="otp"
-                          name="otp"
-                          type="text"
-                          inputMode="numeric"
-                          autoComplete="one-time-code"
-                          pattern="[0-9]*"
-                          maxLength={6}
-                          aria-label="6-digit verification code"
-                          aria-describedby="otp-help"
-                          value={otp}
-                          onChange={(event) =>
-                            setOtp(
-                              event.target.value.replace(/\D/g, "").slice(0, 6),
-                            )
-                          }
-                          onFocus={() => setOtpFocused(true)}
-                          onBlur={() => setOtpFocused(false)}
-                          className="absolute inset-0 h-full w-full cursor-text opacity-0"
-                        />
+                    <div className="grid grid-cols-6 gap-2" aria-hidden="true">
+                      {Array.from({ length: 6 }, (_, index) => {
+                        const isCurrent =
+                          otpFocused && otp.length < 6 && index === otp.length;
+                        return (
+                          <div
+                            key={index}
+                            className={`flex h-14 min-w-0 items-center justify-center rounded-xl border-2 text-xl font-semibold transition-colors ${
+                              isCurrent
+                                ? "border-secondary-400 bg-secondary-50 ring-4 ring-secondary-200/60 dark:bg-secondary-400/10 dark:ring-secondary-400/20"
+                                : otp[index]
+                                  ? "border-primary-300 bg-white text-primary-900 dark:border-night-line dark:bg-night-raised dark:text-ink"
+                                  : "border-primary-200 bg-white/70 text-primary-900 dark:border-night-line dark:bg-night-panel"
+                            }`}
+                          >
+                            {otp[index] ?? ""}
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <input
+                      ref={otpInputRef}
+                      id="otp"
+                      name="otp"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      pattern="[0-9]*"
+                      maxLength={6}
+                      aria-label="6-digit verification code"
+                      aria-describedby="otp-help"
+                      value={otp}
+                      onChange={(event) =>
+                        setOtp(
+                          event.target.value.replace(/\D/g, "").slice(0, 6),
+                        )
+                      }
+                      onFocus={() => setOtpFocused(true)}
+                      onBlur={() => setOtpFocused(false)}
+                      className="absolute inset-0 h-full w-full cursor-text opacity-0"
+                    />
                   </div>
                   <p
-                        id="otp-help"
-                        className="text-xs leading-5 text-primary-500 dark:text-ink-muted"
+                    id="otp-help"
+                    className="text-xs leading-5 text-primary-500 dark:text-ink-muted"
                   >
-                        {otpRequested
-                          ? "Enter the code sent to your email. Your device may offer to fill it automatically."
-                          : "Request a code to sign in. Paste the 6 digits or use your device's one-time-code suggestion."}
+                    {otpRequested
+                      ? "Enter the code sent to your email. Your device may offer to fill it automatically."
+                      : "Request a code to sign in. Paste the 6 digits or use your device's one-time-code suggestion."}
                   </p>
                 </div>
               </div>
