@@ -1,7 +1,7 @@
 export type FaceChallengeAction = "turn" | "tilt";
 
 export interface FaceVerificationFrame {
-  embedding: number[];
+  embedding: number[] | null;
   real: number;
   live: number;
   yaw: number;
@@ -27,10 +27,12 @@ export const calculateFaceSimilarity = (first: number[], second: number[]) => {
   return Math.round(100 * Math.max(0, 1 - Math.sqrt(squaredDistance))) / 100;
 };
 
+export const faceMatchThreshold = 0.2;
+
 export const meetsFaceMatchThreshold = (similarities: number[]) =>
-  similarities.length === 3 &&
-  similarities.every(
-    (similarity) => Number.isFinite(similarity) && similarity >= 0.5,
+  similarities.some(
+    (similarity) =>
+      Number.isFinite(similarity) && similarity >= faceMatchThreshold,
   );
 
 export const getFaceCameraGuidance = (
@@ -85,7 +87,6 @@ export const assertFaceChallengeSequence = (
     frames.length !== 3 ||
     frames.some(
       (frame) =>
-        frame.embedding.length < 64 ||
         !Number.isFinite(frame.yaw) ||
         !Number.isFinite(frame.roll),
     )

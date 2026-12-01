@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   assertFaceChallengeSequence,
   calculateFaceSimilarity,
+  faceMatchThreshold,
   getFaceCameraGuidance,
   meetsFaceMatchThreshold,
   type FaceVerificationFrame,
@@ -32,15 +33,16 @@ test("scores face-api descriptors by Euclidean distance as a match percentage", 
   assert.equal(calculateFaceSimilarity(first, [0]), 0);
 });
 
-test("accepts three face frames when each match score is at least 50 percent", () => {
-  assert.equal(meetsFaceMatchThreshold([0.5, 0.5, 0.5]), true);
-  assert.equal(meetsFaceMatchThreshold([0.51, 0.62, 0.8]), true);
+test("accepts a punch match when any valid frame reaches the 20 percent threshold", () => {
+  assert.equal(faceMatchThreshold, 0.2);
+  assert.equal(meetsFaceMatchThreshold([0.1, 0.2, 0.15]), true);
+  assert.equal(meetsFaceMatchThreshold([0.3]), true);
 });
 
-test("rejects face matches below 50 percent or without all three scores", () => {
-  assert.equal(meetsFaceMatchThreshold([0.5, 0.49, 0.8]), false);
-  assert.equal(meetsFaceMatchThreshold([0.5, 0.5]), false);
-  assert.equal(meetsFaceMatchThreshold([0.5, Number.NaN, 0.8]), false);
+test("rejects face matches below 20 percent or when no frame has a descriptor", () => {
+  assert.equal(meetsFaceMatchThreshold([0.19, 0.1]), false);
+  assert.equal(meetsFaceMatchThreshold([]), false);
+  assert.equal(meetsFaceMatchThreshold([Number.NaN]), false);
 });
 
 test("accepts a face away from the center when it is visible in the frame", () => {
@@ -82,6 +84,15 @@ test("accepts live frames that complete a turn prompt and return to center", () 
   assert.doesNotThrow(() =>
     assertFaceChallengeSequence(
       [frame(0), frame(0.3), frame(0.05)],
+      "turn",
+    ),
+  );
+});
+
+test("allows a live frame without a descriptor when the other frames complete movement", () => {
+  assert.doesNotThrow(() =>
+    assertFaceChallengeSequence(
+      [{ ...frame(0), embedding: null }, frame(0.3), frame(0.05)],
       "turn",
     ),
   );

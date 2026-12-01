@@ -397,7 +397,7 @@ export const punchWithFace = async (req, res) => {
   const similarities = await verifyFaceProfiles(
     req.user.tenantId,
     employeeId,
-    frames.map((frame) => frame.embedding),
+    frames.flatMap((frame) => (frame.embedding ? [frame.embedding] : [])),
   );
   if (!meetsFaceMatchThreshold(similarities)) {
     throw {

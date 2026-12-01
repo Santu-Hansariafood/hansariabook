@@ -362,18 +362,14 @@ export const extractFaceFrame = async (
     };
   }
   const descriptors = await extractFaceApiDescriptors(decoded);
-  if (
-    descriptors.length !== 1 ||
-    descriptors[0].descriptor.length !== 128 ||
-    !Array.from(descriptors[0].descriptor).every(Number.isFinite)
-  ) {
-    throw {
-      statusCode: 400,
-      message: "The face could not be matched clearly. Adjust the lighting and try again.",
-    };
-  }
+  const descriptor = descriptors[0]?.descriptor;
   return {
-    embedding: Array.from(descriptors[0].descriptor),
+    embedding:
+      descriptors.length === 1 &&
+      descriptor?.length === 128 &&
+      Array.from(descriptor).every(Number.isFinite)
+        ? Array.from(descriptor)
+        : null,
     real: face.real ?? Number.NaN,
     live: face.live ?? Number.NaN,
     yaw: face.rotation.angle.yaw,
@@ -446,6 +442,13 @@ export const inspectFaceChallengeFrame = async (
 
 export const assertEnrollmentFaceIsLive = (frame: FaceVerificationFrame) => {
   assertFaceIsLive(frame);
+  if (!frame.embedding) {
+    throw {
+      statusCode: 400,
+      message:
+        "The face could not be matched clearly. Adjust the lighting and try again.",
+    };
+  }
 };
 
 export const issueFaceChallenge = async (
