@@ -289,18 +289,19 @@ const extractFaceApiDescriptors = async (decoded: {
     "int32",
   );
   try {
-    return await serializeFaceInference(async () =>
+    const result = await serializeFaceInference(async () =>
       await faceApi
-        .detectAllFaces(
+        .detectSingleFace(
           tensor,
           new faceApi.TinyFaceDetectorOptions({
-            inputSize: 416,
-            scoreThreshold: 0.5,
+            inputSize: 512,
+            scoreThreshold: 0.35,
           }),
         )
         .withFaceLandmarks(true)
-        .withFaceDescriptors(),
+        .withFaceDescriptor(),
     );
+    return result ? [result] : [];
   } finally {
     tensor.dispose();
   }
