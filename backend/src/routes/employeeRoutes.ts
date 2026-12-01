@@ -38,7 +38,8 @@ const profilePhotoUpload = multer({
   limits: {
     fileSize: 5 * 1024 * 1024,
     files: 1,
-    fields: 0,
+    fields: 1,
+    fieldSize: 64 * 1024,
   },
 }).single("image");
 

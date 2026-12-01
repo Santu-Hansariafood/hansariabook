@@ -10,14 +10,14 @@ import {
 } from "../services/faceProfileService";
 import {
   consumeFaceChallenge,
+  inspectFaceChallengeFrame,
   issueFaceChallenge,
   verifyFaceChallengeFrames,
 } from "../services/faceVerificationService";
+import { meetsFaceMatchThreshold } from "../services/faceVerificationRules";
 import { readPagination } from "../utils/pagination";
 import { getIndiaBusinessDate } from "../utils/businessTime";
 import { requireEmployeeFacePunch } from "../utils/attendancePermissions";
-
-const faceMatchThreshold = 0.55;
 
 const readLocation = (value) => {
   let location = value;
@@ -399,7 +399,7 @@ export const punchWithFace = async (req, res) => {
     employeeId,
     frames.map((frame) => frame.embedding),
   );
-  if (similarities.some((similarity) => similarity < faceMatchThreshold)) {
+  if (!meetsFaceMatchThreshold(similarities)) {
     throw {
       statusCode: 403,
       apiCode: "FACE_NOT_MATCHED",
@@ -485,6 +485,45 @@ export const createFaceAttendanceChallenge = async (req, res) => {
   );
   res.set("Cache-Control", "private, no-store");
   res.status(200).json({ success: true, data: challenge });
+};
+
+export const guideFaceAttendance = async (req, res) => {
+  const employeeId = req.user.employeeId;
+  if (req.user.role !== "employee" || !employeeId) {
+    throw {
+      statusCode: 403,
+      message: "Face attendance is available only to a linked employee account",
+    };
+  }
+  if (req.body?.consent !== "true" && req.body?.consent !== true) {
+    throw {
+      statusCode: 400,
+      message: "Confirm consent before using face attendance",
+    };
+  }
+  const frame = req.file;
+  if (
+    !frame ||
+    frame.mimetype !== "image/jpeg" ||
+    !frame.buffer ||
+    frame.buffer.length < 3 ||
+    frame.buffer[0] !== 0xff ||
+    frame.buffer[1] !== 0xd8 ||
+    frame.buffer[2] !== 0xff
+  ) {
+    throw {
+      statusCode: 400,
+      message: "A valid JPEG camera frame is required for face guidance",
+    };
+  }
+  const guidance = await inspectFaceChallengeFrame(
+    req.body?.challengeId,
+    req.user.tenantId,
+    employeeId,
+    frame.buffer,
+  );
+  res.set("Cache-Control", "private, no-store");
+  res.status(200).json({ success: true, data: guidance });
 };
 
 export const recordAttendanceLocation = async (req, res) => {

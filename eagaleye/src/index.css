@@ -250,12 +250,7 @@
 
 @media print {
   @page {
-    size: A4;
-    margin: 0;
-  }
-
-  @page id-card {
-    size: 85.6mm 53.98mm;
+    size: A4 portrait;
     margin: 0;
   }
 
@@ -336,15 +331,22 @@
   }
 
   #employee-id-card-print-area {
-    position: static;
+    position: fixed;
+    inset: 0;
     display: flex;
-    width: 85.6mm;
-    flex-direction: column;
-    gap: 0;
+    box-sizing: border-box;
+    width: 210mm;
+    height: 297mm;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 8mm;
+    overflow: hidden;
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   .employee-id-card-page {
-    page: id-card;
     width: 85.6mm !important;
     height: 53.98mm !important;
     max-width: none !important;
@@ -354,13 +356,8 @@
     box-shadow: none !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
-    break-after: page;
-    page-break-after: always;
-  }
-
-  .employee-id-card-page:last-child {
-    break-after: auto;
-    page-break-after: auto;
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   .id-card-print-hidden {

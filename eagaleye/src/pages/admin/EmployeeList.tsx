@@ -665,12 +665,15 @@ const EmployeeList = () => {
         if (editingEmployee.status !== status)
           await employeeService.updateStatus(editingEmployee._id, status);
         if (enrollmentImage) {
-          const faceProfile = await employeeService.saveFaceProfile(
+          const photoUpdate = await employeeService.updateProfilePhoto(
             editingEmployee._id,
             enrollmentImage,
+            true,
           );
           setHasFaceProfile(true);
-          setFaceProfileImageUrl(faceProfile.profileImageUrl ?? null);
+          setFaceProfileImageUrl(
+            photoUpdate.faceProfile?.profileImageUrl ?? null,
+          );
         }
         showToast(
           enrollmentImage
@@ -690,9 +693,10 @@ const EmployeeList = () => {
         });
         if (enrollmentImage) {
           try {
-            await employeeService.saveFaceProfile(
+            await employeeService.updateProfilePhoto(
               createdEmployee._id,
               enrollmentImage,
+              true,
             );
             showToast(
               "Employee added, email OTP login ready, and consented face profile saved.",
@@ -1044,14 +1048,27 @@ const EmployeeList = () => {
       id: "employee",
       header: "Employee",
       render: (employee) => (
-        <>
-          <p className="font-medium text-primary-900 dark:text-ink">
-            {employee.name}
-          </p>
-          <p className="mt-0.5 text-xs text-primary-500 dark:text-ink-muted">
-            {employee.employeeCode}
-          </p>
-        </>
+        <div className="flex items-center gap-3">
+          {employee.profilePhoto ? (
+            <LazyImage
+              src={employee.profilePhoto}
+              alt={`${employee.name} profile`}
+              className="h-10 w-10 shrink-0 rounded-full object-cover"
+            />
+          ) : (
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-100 text-sm font-semibold text-primary-700 dark:bg-night-raised dark:text-ink-soft">
+              {employee.name.slice(0, 1).toUpperCase()}
+            </span>
+          )}
+          <div className="min-w-0">
+            <p className="font-medium text-primary-900 dark:text-ink">
+              {employee.name}
+            </p>
+            <p className="mt-0.5 text-xs text-primary-500 dark:text-ink-muted">
+              {employee.employeeCode}
+            </p>
+          </div>
+        </div>
       ),
     },
     {
@@ -1219,7 +1236,6 @@ const EmployeeList = () => {
           {error}
         </div>
       )}
-
       {idCardEmployee && (
         <EmployeeIdCard
           employee={idCardEmployee}
@@ -1230,6 +1246,13 @@ const EmployeeList = () => {
           )}
           department={getLookupLabel("departments", idCardEmployee.departmentId)}
           branch={getLookupLabel("branches", idCardEmployee.branchId)}
+          canUpdateFaceProfile={user?.role === "admin"}
+          onPhotoUpdated={(profilePhoto) => {
+            setIdCardEmployee((current) =>
+              current ? { ...current, profilePhoto } : current,
+            );
+            setReloadKey((current) => current + 1);
+          }}
           onClose={() => setIdCardEmployee(null)}
         />
       )}
@@ -2160,7 +2183,7 @@ const EmployeeList = () => {
               )}
               <CheckboxField
                 label="Employee consent has been obtained for face verification."
-                description="The enrollment photo and face template are stored privately in SpaceByte (legacy profiles may remain in Supabase) until the face profile is removed. One verified punch image is stored privately for 90 days; other camera frames are discarded."
+                description="The enrollment photo becomes the employee profile and ID-card photo and is also used to create the face-match template. Updating it requires employee consent and a live-face check. The image and template are stored privately until the face profile is removed."
                 checked={facePhotoConsent}
                 onChange={(event) => setFacePhotoConsent(event.target.checked)}
               />

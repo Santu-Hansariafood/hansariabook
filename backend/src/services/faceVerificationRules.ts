@@ -8,6 +8,47 @@ export interface FaceVerificationFrame {
   roll: number;
 }
 
+export interface FaceCameraBounds {
+  width: number;
+  height: number;
+}
+
+export interface FaceCameraGuidance {
+  ready: boolean;
+  message: string;
+}
+
+export const meetsFaceMatchThreshold = (similarities: number[]) =>
+  similarities.length === 3 &&
+  similarities.every(
+    (similarity) => Number.isFinite(similarity) && similarity >= 0.5,
+  );
+
+export const getFaceCameraGuidance = (
+  faces: FaceCameraBounds[],
+): FaceCameraGuidance => {
+  if (faces.length === 0) {
+    return {
+      ready: false,
+      message: "Move your face into view and face the camera.",
+    };
+  }
+  if (faces.length > 1) {
+    return {
+      ready: false,
+      message: "Only one person should be visible in the camera.",
+    };
+  }
+  const [face] = faces;
+  if (face.width < 0.14 || face.height < 0.18) {
+    return { ready: false, message: "Move a little closer to the camera." };
+  }
+  if (face.width > 0.8 || face.height > 0.8) {
+    return { ready: false, message: "Move a little farther from the camera." };
+  }
+  return { ready: true, message: "Face found. Hold still." };
+};
+
 export const assertFaceIsLive = (frame: FaceVerificationFrame) => {
   if (
     !Number.isFinite(frame.real) ||

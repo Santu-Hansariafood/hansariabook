@@ -8,6 +8,7 @@ import FaceVerificationChallenge from "../models/FaceVerificationChallenge";
 import {
   assertFaceChallengeSequence,
   assertFaceIsLive,
+  getFaceCameraGuidance,
   type FaceChallengeAction,
   type FaceVerificationFrame,
 } from "./faceVerificationRules";
@@ -31,6 +32,8 @@ interface FaceChallengeDocument {
 }
 
 const challengeLifetimeMs = 90_000;
+const maxFaceGuidanceChecks = 12;
+const faceGuidanceIntervalMs = 700;
 let faceEnginePromise: Promise<FaceEngine> | undefined;
 let faceInferenceQueue: Promise<void> = Promise.resolve();
 
@@ -164,9 +167,7 @@ export const initializeFaceVerification = async () => {
   await getFaceEngine();
 };
 
-export const extractFaceFrame = async (
-  image: Buffer,
-): Promise<FaceVerificationFrame> => {
+const detectFacesInImage = async (image: Buffer) => {
   let decoded: {
     data: Buffer;
     info: { width: number; height: number; channels: number };
@@ -190,15 +191,15 @@ export const extractFaceFrame = async (
     };
   }
 
-  if (
-    decoded.info.width < 160 ||
-    decoded.info.height < 160 ||
-    decoded.info.channels !== 3
-  ) {
+  if (decoded.info.channels !== 3) {
     throw {
       statusCode: 400,
-      message: "The face image is too small or unclear. Move closer and try again.",
+      message: "The face image could not be read. Capture a new image and try again.",
     };
+  }
+
+  if (decoded.info.width < 160 || decoded.info.height < 160) {
+    return { faces: [] as FaceResult[], width: decoded.info.width, height: decoded.info.height };
   }
 
   const human = await getFaceEngine();
@@ -214,13 +215,30 @@ export const extractFaceFrame = async (
     human.tf.dispose(tensor);
   }
 
-  if (result.face.length !== 1) {
+  return {
+    faces: result.face,
+    width: decoded.info.width,
+    height: decoded.info.height,
+  };
+};
+
+export const extractFaceFrame = async (
+  image: Buffer,
+): Promise<FaceVerificationFrame> => {
+  const { faces, width, height } = await detectFacesInImage(image);
+  if (width < 160 || height < 160) {
+    throw {
+      statusCode: 400,
+      message: "The face image is too small or unclear. Move closer and try again.",
+    };
+  }
+  if (faces.length !== 1) {
     throw {
       statusCode: 400,
       message: "Keep exactly one face clearly visible in the camera and try again.",
     };
   }
-  const face = result.face[0];
+  const face = faces[0];
   if (
     !face.embedding ||
     face.embedding.length < 64 ||
@@ -240,6 +258,69 @@ export const extractFaceFrame = async (
     yaw: face.rotation.angle.yaw,
     roll: face.rotation.angle.roll,
   };
+};
+
+export const inspectFaceChallengeFrame = async (
+  token: unknown,
+  tenantId: string,
+  employeeId: string,
+  image: Buffer,
+) => {
+  if (typeof token !== "string" || token.length < 40 || token.length > 100) {
+    throw { statusCode: 400, message: "A valid face verification challenge is required" };
+  }
+  const now = new Date();
+  const challenge = await FaceVerificationChallenge.findOneAndUpdate(
+    {
+      tenantId,
+      employeeId,
+      nonceHash: createHash("sha256").update(token).digest("hex"),
+      expiresAt: { $gt: now },
+      consumedAt: { $exists: false },
+      $and: [
+        {
+          $or: [
+            { guidanceChecks: { $lt: maxFaceGuidanceChecks } },
+            { guidanceChecks: { $exists: false } },
+          ],
+        },
+        {
+          $or: [
+            {
+              lastGuidanceAt: {
+                $lt: new Date(now.getTime() - faceGuidanceIntervalMs),
+              },
+            },
+            { lastGuidanceAt: { $exists: false } },
+          ],
+        },
+      ],
+    },
+    {
+      $inc: { guidanceChecks: 1 },
+      $set: { lastGuidanceAt: now },
+    },
+    { new: true },
+  )
+    .select("_id")
+    .lean();
+  if (!challenge) {
+    throw {
+      statusCode: 409,
+      message: "This face scan expired or needs to be restarted. Start a new scan.",
+    };
+  }
+
+  const { faces, width, height } = await detectFacesInImage(image);
+  if (width < 160 || height < 160) {
+    return { ready: false, message: "Move a little closer to the camera." };
+  }
+  return getFaceCameraGuidance(
+    faces.map((face) => ({
+      width: face.boxRaw[2],
+      height: face.boxRaw[3],
+    })),
+  );
 };
 
 export const assertEnrollmentFaceIsLive = (frame: FaceVerificationFrame) => {
@@ -265,8 +346,8 @@ export const issueFaceChallenge = async (
     challengeId: token,
     prompt:
       action === "turn"
-        ? "Turn your head slightly to one side, then look straight at the camera."
-        : "Tilt your head slightly to one side, then look straight at the camera.",
+        ? "Turn your head about 20 degrees to either side and hold until the next step."
+        : "Tilt your head about 20 degrees to either side and hold until the next step.",
     expiresAt: expiresAt.toISOString(),
   };
 };

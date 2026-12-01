@@ -21,6 +21,7 @@ import {
   assertEnrollmentFaceIsLive,
   extractFaceFrame,
 } from "../services/faceVerificationService";
+import type { FaceVerificationFrame } from "../services/faceVerificationRules";
 import { releaseHeldPayslipsForEmployee } from "../services/payslipDeliveryService";
 import {
   enqueueCurrentOfficePolicyEmails,
@@ -869,6 +870,91 @@ export const getEmployeeProfilePhoto = async (req, res) => {
   });
 };
 
+const updateEmployeePhotoAndFaceProfile = async (
+  employee,
+  image: { buffer: Buffer; mimeType: string },
+  faceFrame: FaceVerificationFrame | null,
+) => {
+  const tenantId = employee.tenantId.toString();
+  const employeeId = employee._id.toString();
+  const newPath = await uploadProfilePhotoToStorage(
+    tenantId,
+    employeeId,
+    image,
+  );
+  let newProfilePhotoUrl: string;
+  try {
+    newProfilePhotoUrl = await getEmployeeProfilePhotoUrl(newPath);
+  } catch (error) {
+    try {
+      await deleteEmployeeProfilePhoto(newPath);
+    } catch (cleanupError) {
+      console.error(
+        "Unable to clean up an unresolvable profile photo:",
+        cleanupError,
+      );
+    }
+    throw error;
+  }
+
+  const previousPath = employee.profilePhoto;
+  let faceProfile;
+  try {
+    employee.profilePhoto = newPath;
+    await employee.save();
+    if (faceFrame) {
+      faceProfile = await faceProfileService.saveFaceProfile(
+        tenantId,
+        employeeId,
+        faceFrame.embedding,
+        image,
+      );
+    }
+  } catch (error) {
+    employee.profilePhoto = previousPath;
+    try {
+      await employee.save();
+    } catch (rollbackError) {
+      console.error(
+        "Unable to roll back the employee profile photo:",
+        rollbackError,
+      );
+      throw {
+        statusCode: 500,
+        message:
+          "The face photo could not be updated and the previous profile photo could not be restored. Contact an administrator.",
+      };
+    }
+    try {
+      await deleteEmployeeProfilePhoto(newPath);
+    } catch (cleanupError) {
+      console.error(
+        "Unable to clean up failed employee profile photo upload:",
+        cleanupError,
+      );
+    }
+    throw error;
+  }
+
+  if (
+    previousPath &&
+    isEmployeeProfilePhotoPath(tenantId, employeeId, previousPath)
+  ) {
+    try {
+      await deleteEmployeeProfilePhoto(previousPath);
+    } catch (cleanupError) {
+      console.error(
+        "Unable to remove replaced employee profile photo:",
+        cleanupError,
+      );
+    }
+  }
+  return {
+    profilePhoto: newProfilePhotoUrl,
+    faceProfile: faceProfile ?? null,
+  };
+};
+
 export const uploadEmployeeProfilePhoto = async (req, res) => {
   if (
     req.user.role === "employee" &&
@@ -895,44 +981,36 @@ export const uploadEmployeeProfilePhoto = async (req, res) => {
   }
   const tenantId = employee.tenantId.toString();
   const employeeId = employee._id.toString();
-  const newPath = await uploadProfilePhotoToStorage(
+  const image = { buffer: req.file.buffer, mimeType: req.file.mimetype };
+  const faceConsent =
+    req.body?.faceConsent === true || req.body?.faceConsent === "true";
+  if (faceConsent && req.user.role !== "admin") {
+    throw {
+      statusCode: 403,
+      message: "Only an administrator can update an employee face template",
+    };
+  }
+  const hasExistingFaceProfile = await faceProfileService.hasFaceProfile(
     tenantId,
     employeeId,
-    { buffer: req.file.buffer, mimeType: req.file.mimetype },
   );
-  const previousPath = employee.profilePhoto;
-  try {
-    employee.profilePhoto = newPath;
-    await employee.save();
-  } catch (error) {
-    try {
-      await deleteEmployeeProfilePhoto(newPath);
-    } catch (cleanupError) {
-      console.error(
-        "Unable to clean up failed employee profile photo upload:",
-        cleanupError,
-      );
-    }
-    throw error;
+  if (hasExistingFaceProfile && !faceConsent) {
+    throw {
+      statusCode: 400,
+      message:
+        "Employee consent is required to update a photo linked to face verification",
+    };
   }
-  if (
-    previousPath &&
-    isEmployeeProfilePhotoPath(tenantId, employeeId, previousPath)
-  ) {
-    try {
-      await deleteEmployeeProfilePhoto(previousPath);
-    } catch (cleanupError) {
-      console.error(
-        "Unable to remove replaced employee profile photo:",
-        cleanupError,
-      );
-    }
-  }
+  const faceFrame = faceConsent ? await extractFaceFrame(image.buffer) : null;
+  if (faceFrame) assertEnrollmentFaceIsLive(faceFrame);
+  const updatedPhoto = await updateEmployeePhotoAndFaceProfile(
+    employee,
+    image,
+    faceFrame,
+  );
   res.status(200).json({
     success: true,
-    data: {
-      profilePhoto: await getEmployeeProfilePhotoUrl(newPath),
-    },
+    data: { employeeId: employee._id, ...updatedPhoto },
   });
 };
 
@@ -992,11 +1070,10 @@ export const saveEmployeeFaceProfile = async (req, res) => {
   if (!employee) throw { statusCode: 404, message: "Employee not found" };
   const faceFrame = await extractFaceFrame(imageBytes);
   assertEnrollmentFaceIsLive(faceFrame);
-  const profile = await faceProfileService.saveFaceProfile(
-    req.user.tenantId,
-    employee._id.toString(),
-    faceFrame.embedding,
+  const updatedPhoto = await updateEmployeePhotoAndFaceProfile(
+    employee,
     { buffer: imageBytes, mimeType: image.mimetype },
+    faceFrame,
   );
   await Employee.collection.updateOne(
     { _id: employee._id },
@@ -1013,9 +1090,14 @@ export const saveEmployeeFaceProfile = async (req, res) => {
     { _id: employee._id },
     { $set: { updatedBy: req.user.userId } },
   );
-  res
-    .status(200)
-    .json({ success: true, data: { employeeId: employee._id, ...profile } });
+  res.status(200).json({
+    success: true,
+    data: {
+      employeeId: employee._id,
+      ...(updatedPhoto.faceProfile ?? {}),
+      profilePhoto: updatedPhoto.profilePhoto,
+    },
+  });
 };
 
 export const deleteEmployeeFaceProfile = async (req, res) => {
@@ -1156,6 +1238,20 @@ export const updateEmployee = async (req, res) => {
   );
   if (!currentEmployee) {
     throw { statusCode: 404, message: "Employee not found" };
+  }
+  if (
+    (profilePhoto === null || profilePhoto === "") &&
+    currentEmployee.profilePhoto &&
+    (await faceProfileService.hasFaceProfile(
+      req.user.tenantId,
+      currentEmployee._id.toString(),
+    ))
+  ) {
+    throw {
+      statusCode: 400,
+      message:
+        "Remove the face profile before removing its linked employee photo",
+    };
   }
   if (
     profilePhoto !== undefined &&

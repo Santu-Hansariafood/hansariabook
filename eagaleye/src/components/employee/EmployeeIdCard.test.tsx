@@ -1,9 +1,28 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import EmployeeIdCard from "./EmployeeIdCard";
 import type { Employee } from "../../types";
+
+vi.mock("../../services/employeeService", () => ({
+  employeeService: {
+    getFaceProfile: vi.fn().mockResolvedValue({
+      hasFaceProfile: false,
+      consentAt: null,
+      profileImageUrl: null,
+    }),
+    updateProfilePhoto: vi.fn(),
+  },
+}));
+
+import { employeeService } from "../../services/employeeService";
 
 vi.mock("../../services/companyBrandingService", () => ({
   companyBrandingService: {
@@ -37,7 +56,26 @@ const employee: Employee = {
   isActive: true,
 };
 
-afterEach(cleanup);
+beforeEach(() => {
+  vi.mocked(employeeService.getFaceProfile).mockResolvedValue({
+    hasFaceProfile: false,
+    consentAt: null,
+    profileImageUrl: null,
+  });
+  vi.mocked(employeeService.updateProfilePhoto).mockResolvedValue({
+    profilePhoto: "https://example.com/updated-photo.jpg",
+    faceProfile: {
+      hasFaceProfile: true,
+      consentAt: "2026-12-01T00:00:00.000Z",
+      profileImageUrl: "https://example.com/face-photo.jpg",
+    },
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe("EmployeeIdCard", () => {
   it("renders CR80 front and back with a Code 128 barcode", async () => {
@@ -47,6 +85,8 @@ describe("EmployeeIdCard", () => {
         designation="Engineer"
         department="Technology"
         branch="Main office"
+        canUpdateFaceProfile
+        onPhotoUpdated={() => {}}
         onClose={() => {}}
       />,
     );
@@ -66,6 +106,11 @@ describe("EmployeeIdCard", () => {
       expect(barcode.querySelectorAll("rect").length).toBeGreaterThan(0);
     });
     expect(screen.getByText("Print front and back")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Both sides print centered on one A4 page at 100% / actual size.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("uses a printable photo placeholder when no employee photo exists", async () => {
@@ -75,6 +120,8 @@ describe("EmployeeIdCard", () => {
         designation="Engineer"
         department="Technology"
         branch="Main office"
+        canUpdateFaceProfile={false}
+        onPhotoUpdated={() => {}}
         onClose={() => {}}
       />,
     );
@@ -89,6 +136,58 @@ describe("EmployeeIdCard", () => {
       expect(
         screen.getByRole("button", { name: "Print front and back" }),
       ).toBeEnabled();
+    });
+  });
+
+  it("updates the employee photo and face reference only after consent", async () => {
+    const updated = vi.mocked(employeeService.updateProfilePhoto);
+    const onPhotoUpdated = vi.fn();
+    vi.mocked(employeeService.getFaceProfile).mockResolvedValue({
+      hasFaceProfile: true,
+      consentAt: "2026-11-01T00:00:00.000Z",
+      profileImageUrl: "https://example.com/face-photo.jpg",
+    });
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      value: vi.fn().mockReturnValue("blob:employee-photo"),
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      configurable: true,
+      value: vi.fn(),
+    });
+    const file = new File(["photo"], "employee.jpg", { type: "image/jpeg" });
+
+    render(
+      <EmployeeIdCard
+        employee={employee}
+        designation="Engineer"
+        department="Technology"
+        branch="Main office"
+        canUpdateFaceProfile
+        onPhotoUpdated={onPhotoUpdated}
+        onClose={() => {}}
+      />,
+    );
+
+    const consentCheckbox = screen.getByRole("checkbox");
+    await waitFor(() => expect(consentCheckbox).toBeEnabled());
+    fireEvent.change(
+      screen.getByLabelText("Choose employee photo for ID card and profile"),
+      { target: { files: [file] } },
+    );
+    const saveButton = screen.getByRole("button", {
+      name: "Save employee photo",
+    });
+    expect(saveButton).toBeDisabled();
+    fireEvent.click(consentCheckbox);
+    await waitFor(() => expect(saveButton).toBeEnabled());
+    fireEvent.click(saveButton);
+
+    await waitFor(() => {
+      expect(updated).toHaveBeenCalledWith("employee-1", file, true);
+      expect(onPhotoUpdated).toHaveBeenCalledWith(
+        "https://example.com/updated-photo.jpg",
+      );
     });
   });
 });

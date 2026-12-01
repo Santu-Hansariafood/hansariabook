@@ -7,6 +7,8 @@ import {
   companyBrandingService,
   type CompanyBranding,
 } from "../../services/companyBrandingService";
+import { employeeService } from "../../services/employeeService";
+import { extractErrorMessage } from "../../utils/errorHandler";
 import type { Employee } from "../../types";
 
 interface EmployeeIdCardProps {
@@ -14,6 +16,8 @@ interface EmployeeIdCardProps {
   designation: string;
   department: string;
   branch: string;
+  canUpdateFaceProfile: boolean;
+  onPhotoUpdated: (profilePhoto: string) => void;
   onClose: () => void;
 }
 
@@ -30,6 +34,8 @@ const EmployeeIdCard = ({
   designation,
   department,
   branch,
+  canUpdateFaceProfile,
+  onPhotoUpdated,
   onClose,
 }: EmployeeIdCardProps) => {
   const [branding, setBranding] = useState<CompanyBranding | null>(null);
@@ -38,6 +44,12 @@ const EmployeeIdCard = ({
   const [photoUnavailable, setPhotoUnavailable] = useState(false);
   const [logoUnavailable, setLogoUnavailable] = useState(false);
   const [photoError, setPhotoError] = useState("");
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [faceConsent, setFaceConsent] = useState(false);
+  const [hasFaceProfile, setHasFaceProfile] = useState(false);
+  const [isLoadingFaceProfile, setIsLoadingFaceProfile] = useState(true);
+  const [faceProfileLoadError, setFaceProfileLoadError] = useState("");
+  const [isSavingPhoto, setIsSavingPhoto] = useState(false);
   const [printError, setPrintError] = useState("");
   const [barcodeError, setBarcodeError] = useState("");
   const [barcodeReady, setBarcodeReady] = useState(false);
@@ -62,6 +74,29 @@ const EmployeeIdCard = ({
       isCurrent = false;
     };
   }, []);
+
+  useEffect(() => {
+    let isCurrent = true;
+    setIsLoadingFaceProfile(true);
+    employeeService
+      .getFaceProfile(employee._id)
+      .then((profile) => {
+        if (isCurrent) setHasFaceProfile(profile.hasFaceProfile);
+      })
+      .catch(() => {
+        if (isCurrent) {
+          setFaceProfileLoadError(
+            "Face-verification status could not be loaded. Try again before changing this photo.",
+          );
+        }
+      })
+      .finally(() => {
+        if (isCurrent) setIsLoadingFaceProfile(false);
+      });
+    return () => {
+      isCurrent = false;
+    };
+  }, [employee._id]);
 
   useEffect(() => {
     if (!barcodeRef.current) return;
@@ -99,6 +134,12 @@ const EmployeeIdCard = ({
     ) {
       setPhotoError("Choose a JPEG, PNG, or WebP photo smaller than 5 MB.");
       event.target.value = "";
+      setPhotoFile(null);
+      if (photoObjectUrlRef.current) {
+        URL.revokeObjectURL(photoObjectUrlRef.current);
+        photoObjectUrlRef.current = null;
+      }
+      setPhotoUrl(employee.profilePhoto ?? "");
       return;
     }
     if (photoObjectUrlRef.current) {
@@ -106,13 +147,66 @@ const EmployeeIdCard = ({
     }
     const previewUrl = URL.createObjectURL(file);
     photoObjectUrlRef.current = previewUrl;
+    setPhotoFile(file);
     setPhotoUrl(previewUrl);
     setPhotoUnavailable(false);
     setPhotoError("");
     setPrintError("");
+    event.target.value = "";
+  };
+
+  const handleSavePhoto = async () => {
+    if (!photoFile) return;
+    if (faceProfileLoadError || isLoadingFaceProfile) {
+      setPhotoError(
+        faceProfileLoadError ||
+          "Wait for face-verification status to load before saving this photo.",
+      );
+      return;
+    }
+    if (hasFaceProfile && !faceConsent) {
+      setPhotoError(
+        "Confirm employee consent before updating the face-verification photo.",
+      );
+      return;
+    }
+    if (faceConsent && !canUpdateFaceProfile) {
+      setPhotoError(
+        "Only an administrator can update the face-verification photo.",
+      );
+      return;
+    }
+    setIsSavingPhoto(true);
+    setPhotoError("");
+    try {
+      const result = await employeeService.updateProfilePhoto(
+        employee._id,
+        photoFile,
+        faceConsent,
+      );
+      if (photoObjectUrlRef.current) {
+        URL.revokeObjectURL(photoObjectUrlRef.current);
+        photoObjectUrlRef.current = null;
+      }
+      setPhotoUrl(result.profilePhoto);
+      setPhotoFile(null);
+      setPhotoUnavailable(false);
+      setHasFaceProfile(result.faceProfile?.hasFaceProfile ?? hasFaceProfile);
+      setFaceConsent(false);
+      setPrintError("");
+      onPhotoUpdated(result.profilePhoto);
+    } catch (error) {
+      setPhotoError(extractErrorMessage(error));
+    } finally {
+      setIsSavingPhoto(false);
+    }
   };
 
   const handlePrint = async () => {
+    if (photoFile) {
+      setPrintError("Save the employee photo before printing the ID card.");
+      return;
+    }
     if (!branding || !barcodeReady || barcodeError) {
       setPrintError("Company details and barcode must be ready before printing.");
       return;
@@ -197,15 +291,32 @@ const EmployeeIdCard = ({
         <div className="id-card-print-hidden mb-5 flex flex-wrap items-end justify-between gap-3">
           <label className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-primary-200 bg-white px-4 py-2 text-sm font-medium text-primary-800 hover:bg-primary-50 dark:border-night-line dark:bg-night-raised dark:text-ink-soft">
             <Upload className="h-4 w-4" aria-hidden="true" />
-            Choose photo for this print
+            Choose employee photo
             <input
               type="file"
               className="sr-only"
               accept="image/jpeg,image/png,image/webp"
+              capture="user"
               onChange={handlePhotoChange}
-              aria-label="Choose employee photo for ID card"
+              aria-label="Choose employee photo for ID card and profile"
             />
           </label>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => void handleSavePhoto()}
+            disabled={
+              !photoFile ||
+              isSavingPhoto ||
+              isLoadingFaceProfile ||
+              Boolean(faceProfileLoadError) ||
+              (hasFaceProfile && !canUpdateFaceProfile) ||
+              (hasFaceProfile && !faceConsent)
+            }
+            isLoading={isSavingPhoto}
+          >
+            Save employee photo
+          </Button>
           <Button
             type="button"
             onClick={() => void handlePrint()}
@@ -213,7 +324,8 @@ const EmployeeIdCard = ({
               !branding ||
               !barcodeReady ||
               Boolean(barcodeError) ||
-              isPrinting
+              isPrinting ||
+              Boolean(photoFile)
             }
           >
             <Printer className="h-4 w-4" aria-hidden="true" />
@@ -229,6 +341,23 @@ const EmployeeIdCard = ({
         {photoError && (
           <div role="alert" className="id-card-print-hidden alert-error mb-4">
             {photoError}
+          </div>
+        )}
+        {faceProfileLoadError && (
+          <div
+            role="alert"
+            className="id-card-print-hidden alert-error mb-4"
+          >
+            {faceProfileLoadError}
+          </div>
+        )}
+        {hasFaceProfile && !canUpdateFaceProfile && (
+          <div
+            role="status"
+            className="id-card-print-hidden mb-4 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+          >
+            An administrator must update this photo so it stays synchronized
+            with face verification.
           </div>
         )}
         {printError && (
@@ -249,6 +378,26 @@ const EmployeeIdCard = ({
             No employee photo is available. A placeholder will be printed.
           </div>
         )}
+        <label className="id-card-print-hidden flex items-start gap-3 rounded-xl border border-primary-100 bg-white/70 p-3 text-sm leading-5 text-primary-600 dark:border-night-line dark:bg-night-panel/80 dark:text-ink-muted">
+          <input
+            className="mt-1 h-4 w-4 shrink-0 accent-primary-700 dark:accent-primary-400"
+            type="checkbox"
+            checked={faceConsent}
+            onChange={(event) => setFaceConsent(event.target.checked)}
+            disabled={
+              isLoadingFaceProfile ||
+              Boolean(faceProfileLoadError) ||
+              !canUpdateFaceProfile
+            }
+          />
+          <span>
+            I confirm the employee consented to use this photo for AI face
+            verification. When selected, the backend validates the live face
+            and updates the attendance match reference. Consent is required
+            when an enrolled face profile exists. Only an administrator can
+            update that reference.
+          </span>
+        </label>
 
         {branding ? (
           <>
@@ -384,8 +533,7 @@ const EmployeeIdCard = ({
               </article>
             </div>
             <p className="id-card-print-hidden mt-4 text-center text-xs text-primary-500 dark:text-ink-muted">
-              Print both pages double-sided at 100% / actual size. Select the
-              duplex orientation that keeps the back upright.
+              Both sides print centered on one A4 page at 100% / actual size.
             </p>
           </>
         ) : (

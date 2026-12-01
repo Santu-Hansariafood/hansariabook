@@ -9,6 +9,7 @@ import {
   punchOut,
   punchWithFace,
   createFaceAttendanceChallenge,
+  guideFaceAttendance,
   recordAttendanceLocation,
   getLocationTrackingStatus,
   updateAttendanceLocationConsent,
@@ -36,6 +37,28 @@ router.post("/location-update", recordAttendanceLocation);
 router.get("/location-status", getLocationTrackingStatus);
 router.post("/location-consent", updateAttendanceLocationConsent);
 router.post("/face-challenge", createFaceAttendanceChallenge);
+router.post(
+  "/face-guidance",
+  (req, res, next) => {
+    faceImageUpload.single("frame")(req, res, (error) => {
+      if (error?.code === "LIMIT_FILE_SIZE") {
+        return next({
+          statusCode: 413,
+          message: "Each face guidance frame must be smaller than 2 MB",
+        });
+      }
+      if (error instanceof multer.MulterError) {
+        return next({
+          statusCode: 400,
+          message: "Invalid face guidance image upload",
+        });
+      }
+      if (error) return next(error);
+      next();
+    });
+  },
+  guideFaceAttendance,
+);
 router.post(
   "/face-punch",
   (req, res, next) => {

@@ -66,6 +66,11 @@ export interface EmployeeSalaryInput {
   ptDeduction: number;
 }
 
+export interface EmployeeProfilePhotoUpdate {
+  profilePhoto: string;
+  faceProfile: FaceProfileStatus | null;
+}
+
 export interface EmployeeImportRow {
   rowNumber: number;
   name: string;
@@ -178,6 +183,27 @@ export const employeeService = {
       await api.get(`/api/employees/${id}/profile-photo`)
     ).data.data.profilePhoto as string | null;
   },
+  updateProfilePhoto: async (
+    id: string,
+    image: Blob,
+    faceConsent: boolean,
+  ): Promise<EmployeeProfilePhotoUpdate> => {
+    const formData = new FormData();
+    formData.append("image", image, "employee-profile-photo.jpg");
+    formData.append("faceConsent", String(faceConsent));
+    const response = await api.put(
+      `/api/employees/${id}/profile-photo`,
+      formData,
+    );
+    const result = response.data?.data;
+    if (typeof result?.profilePhoto !== "string") {
+      throw new Error("The employee photo update response was invalid.");
+    }
+    return {
+      profilePhoto: result.profilePhoto,
+      faceProfile: result.faceProfile ?? null,
+    };
+  },
   lookupIfsc: async (ifsc: string): Promise<EmployeeBankDetails> => {
     return (
       await api.get("/api/employees/ifsc", { params: { ifsc } })
@@ -212,16 +238,6 @@ export const employeeService = {
   },
   getFaceProfile: async (id: string): Promise<FaceProfileStatus> => {
     return (await api.get(`/api/employees/${id}/face-profile`)).data
-      .data as FaceProfileStatus;
-  },
-  saveFaceProfile: async (
-    id: string,
-    image: Blob,
-  ): Promise<FaceProfileStatus> => {
-    const formData = new FormData();
-    formData.append("consent", "true");
-    formData.append("image", image, "employee-face-profile.jpg");
-    return (await api.post(`/api/employees/${id}/face-profile`, formData)).data
       .data as FaceProfileStatus;
   },
   deleteFaceProfile: async (id: string): Promise<void> => {

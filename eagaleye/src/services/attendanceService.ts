@@ -32,6 +32,11 @@ export interface FaceAttendanceChallenge {
   expiresAt: string;
 }
 
+export interface FaceCameraGuidance {
+  ready: boolean;
+  message: string;
+}
+
 export const attendanceService = {
   getRecords: async (
     page = 1,
@@ -131,6 +136,27 @@ export const attendanceService = {
   createFaceChallenge: async (): Promise<FaceAttendanceChallenge> => {
     return (await api.post("/api/attendance/face-challenge")).data
       .data as FaceAttendanceChallenge;
+  },
+  getFaceCameraGuidance: async (
+    challengeId: string,
+    frame: Blob,
+  ): Promise<FaceCameraGuidance> => {
+    const formData = new FormData();
+    formData.append("consent", "true");
+    formData.append("challengeId", challengeId);
+    formData.append("frame", frame, "face-guidance.jpg");
+    const response = await api.post(
+      "/api/attendance/face-guidance",
+      formData,
+    );
+    const guidance = response.data?.data;
+    if (
+      typeof guidance?.ready !== "boolean" ||
+      typeof guidance?.message !== "string"
+    ) {
+      throw new Error("The face guidance response was invalid. Try again.");
+    }
+    return guidance as FaceCameraGuidance;
   },
   getLocationTrackingStatus:
     async (): Promise<AttendanceLocationTrackingStatus> => {

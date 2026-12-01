@@ -16,7 +16,7 @@
         "bullets": [
           "Account and employment information, such as name, contact details, employee identifiers, department, role, and employment records entered by the employer.",
           "Attendance information, including punch times, attendance status, leave and shift records, and related administrative history.",
-          "Face-attendance information, such as images captured for an attendance check and information needed to verify a check. Face verification is used only when enabled for the organization and configured for the employee.",
+          "Face-attendance information, such as temporary camera frames used for AI face-position guidance and liveness checks, the verified punch image, and information needed to verify a check. Temporary guidance and verification frames are discarded; face verification is used only when enabled for the organization and configured for the employee.",
           "Location information associated with an attendance event when location features are enabled and the required permission or consent has been provided.",
           "Profile photographs and documents uploaded by an employee or employer, and technical information such as device, browser, and security logs needed to operate the service."
         ]

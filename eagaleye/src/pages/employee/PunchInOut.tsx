@@ -31,7 +31,8 @@ type FaceScanStage = "idle" | "center" | "move" | "front" | "verifying";
 
 const faceScanStageOrder = ["center", "move", "front"] as const;
 const faceScanStageLabels = ["Look straight", "Move as shown", "Look straight"];
-const faceScanSettleMs = { center: 300, move: 1500, front: 350 } as const;
+const faceScanSettleMs = { center: 500, move: 2500, front: 700 } as const;
+const maxFaceGuidanceAttempts = 10;
 
 const hasApiErrorCode = (error: unknown, code: string) => {
   if (typeof error !== "object" || error === null || !("response" in error)) {
@@ -332,7 +333,7 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
       stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
         video: {
-          facingMode: "user",
+          facingMode: { ideal: "user" },
           width: { ideal: 720 },
           height: { ideal: 960 },
         },
@@ -398,7 +399,29 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
       const frames: Blob[] = [];
       try {
         setScanStage("center");
-        setScanMessage("Step 1 of 3 — look straight at the camera.");
+        setScanMessage("AI is checking your position. Look at the camera.");
+        let faceReady = false;
+        for (let attempt = 0; attempt < maxFaceGuidanceAttempts; attempt += 1) {
+          if (!isCurrent) return;
+          const guidance = await attendanceService.getFaceCameraGuidance(
+            faceChallenge.challengeId,
+            await captureFaceSnapshot(video),
+          );
+          if (!isCurrent) return;
+          setScanMessage(guidance.message);
+          if (guidance.ready) {
+            faceReady = true;
+            break;
+          }
+          if (attempt < maxFaceGuidanceAttempts - 1) await wait(750);
+        }
+        if (!faceReady) {
+          throw new Error(
+            "The AI could not center your face yet. Adjust your position and try again.",
+          );
+        }
+        if (!isCurrent) return;
+        setScanMessage("Step 1 of 3 — face found. Look straight at the camera.");
         await wait(faceScanSettleMs.center);
         if (!isCurrent) return;
         frames.push(await captureFaceSnapshot(video));
@@ -412,7 +435,7 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
         if (!isCurrent) return;
 
         setScanStage("front");
-        setScanMessage("Step 3 of 3 — look straight again to finish.");
+        setScanMessage("Step 3 of 3 — return to center and look straight at the camera.");
         await wait(faceScanSettleMs.front);
         if (!isCurrent) return;
         frames.push(await captureFaceSnapshot(video));
@@ -588,9 +611,10 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
               disabled={Boolean(cameraStream)}
             />
             <span>
-               I consent to sending camera frames to the backend for face and
-               liveness verification and storing only the verified punch image
-               privately for 90 days. The other verification frames are discarded.
+              I consent to sending temporary camera frames to the backend for
+              AI face-position guidance and liveness verification. Guidance
+              frames are discarded; only the verified punch image is stored
+              privately for 90 days.
             </span>
           </label>
         )}
@@ -723,7 +747,7 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
                 autoPlay
                 playsInline
                 muted
-                className="aspect-[3/4] max-h-[60dvh] w-full object-cover sm:aspect-video"
+                className="aspect-[3/4] max-h-[60dvh] w-full object-contain"
                 aria-label="Live camera preview for face attendance"
               />
               <span className="absolute left-3 top-3 inline-flex items-center gap-2 rounded-full bg-black/60 px-3 py-1.5 text-xs font-medium text-white">

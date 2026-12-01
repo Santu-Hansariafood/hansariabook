@@ -90,6 +90,11 @@ export const getFaceProfileMetadata = async (
   };
 };
 
+export const hasFaceProfile = async (
+  tenantId: string,
+  employeeId: string,
+) => Boolean(await getStoredProfile(tenantId, employeeId));
+
 export const getFaceProfileImageUrl = async (
   tenantId: string,
   employeeId: string,
@@ -147,6 +152,11 @@ export const saveFaceProfile = async (
     maxWidth: 640,
     maxHeight: 640,
   });
+  const profileImageUrl = await getFaceProfileImageUrl(
+    tenantId,
+    employeeId,
+    imagePath,
+  );
 
   try {
     await EmployeeFaceProfile.findOneAndUpdate(
@@ -171,30 +181,33 @@ export const saveFaceProfile = async (
     throw { statusCode: 502, message: "Unable to save the face profile" };
   }
   if (existing?.profileImagePath) {
-    if (isSpaceByteStorageReference(existing.profileImagePath)) {
-      console.warn(
-        "Replaced SpaceByte face profile image remains remotely stored; remote deletion is not configured",
-      );
-    } else {
-      const { error: cleanupError } = await getSupabaseClient()
-        .storage.from(employeeFaceBucket)
-        .remove([existing.profileImagePath]);
-      if (cleanupError) {
+    try {
+      if (isSpaceByteStorageReference(existing.profileImagePath)) {
         console.error(
-          "Unable to remove the replaced employee face profile image:",
-          cleanupError.message,
+          "Replaced SpaceByte face profile image remains remotely stored; remote deletion is not configured",
         );
+      } else {
+        const { error: cleanupError } = await getSupabaseClient()
+          .storage.from(employeeFaceBucket)
+          .remove([existing.profileImagePath]);
+        if (cleanupError) {
+          console.error(
+            "Unable to remove the replaced employee face profile image:",
+            cleanupError.message,
+          );
+        }
       }
+    } catch (cleanupError) {
+      console.error(
+        "Unable to clean up the replaced employee face profile image:",
+        cleanupError,
+      );
     }
   }
   return {
     hasFaceProfile: true,
     consentAt,
-    profileImageUrl: await getFaceProfileImageUrl(
-      tenantId,
-      employeeId,
-      imagePath,
-    ),
+    profileImageUrl,
   };
 };
 

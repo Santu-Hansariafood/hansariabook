@@ -7,6 +7,8 @@ interface FaceVerificationChallengeRecord {
   action: "turn" | "tilt";
   expiresAt: Date;
   consumedAt?: Date;
+  guidanceChecks?: number;
+  lastGuidanceAt?: Date;
 }
 
 const faceVerificationChallengeSchema = new mongoose.Schema(
@@ -17,6 +19,8 @@ const faceVerificationChallengeSchema = new mongoose.Schema(
     action: { type: String, enum: ["turn", "tilt"], required: true },
     expiresAt: { type: Date, required: true, index: { expires: 0 } },
     consumedAt: { type: Date },
+    guidanceChecks: { type: Number, default: 0 },
+    lastGuidanceAt: { type: Date },
   },
   { timestamps: true },
 );

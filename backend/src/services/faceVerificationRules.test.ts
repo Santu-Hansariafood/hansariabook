@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   assertFaceChallengeSequence,
+  getFaceCameraGuidance,
+  meetsFaceMatchThreshold,
   type FaceVerificationFrame,
 } from "./faceVerificationRules";
 
@@ -16,6 +18,52 @@ const frame = (
   live,
   yaw,
   roll,
+});
+
+test("accepts three face frames when each match score is at least 50 percent", () => {
+  assert.equal(meetsFaceMatchThreshold([0.5, 0.5, 0.5]), true);
+  assert.equal(meetsFaceMatchThreshold([0.51, 0.62, 0.8]), true);
+});
+
+test("rejects face matches below 50 percent or without all three scores", () => {
+  assert.equal(meetsFaceMatchThreshold([0.5, 0.49, 0.8]), false);
+  assert.equal(meetsFaceMatchThreshold([0.5, 0.5]), false);
+  assert.equal(meetsFaceMatchThreshold([0.5, Number.NaN, 0.8]), false);
+});
+
+test("accepts a face away from the center when it is visible in the frame", () => {
+  assert.deepEqual(
+    getFaceCameraGuidance([
+      { width: 0.3, height: 0.4 },
+    ]),
+    { ready: true, message: "Face found. Hold still." },
+  );
+  assert.deepEqual(
+    getFaceCameraGuidance([
+      { width: 0.3, height: 0.4 },
+    ]),
+    { ready: true, message: "Face found. Hold still." },
+  );
+});
+
+test("guides face distance and asks for only one person in view", () => {
+  assert.equal(
+    getFaceCameraGuidance([]).message,
+    "Move your face into view and face the camera.",
+  );
+  assert.equal(
+    getFaceCameraGuidance([
+      { width: 0.1, height: 0.1 },
+    ]).message,
+    "Move a little closer to the camera.",
+  );
+  assert.equal(
+    getFaceCameraGuidance([
+      { width: 0.3, height: 0.4 },
+      { width: 0.3, height: 0.4 },
+    ]).message,
+    "Only one person should be visible in the camera.",
+  );
 });
 
 test("accepts live frames that complete a turn prompt and return to center", () => {
