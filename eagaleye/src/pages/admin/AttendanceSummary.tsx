@@ -7,6 +7,8 @@ import {
 } from "react";
 import {
   CalendarDays,
+  Camera,
+  CheckCircle2,
   Download,
   Clock3,
   DatabaseZap,
@@ -78,7 +80,7 @@ const getRecordsSignature = (items: AttendanceRecord[]) =>
   items
     .map(
       (record) =>
-        `${record._id}:${record.punchInTime ?? ""}:${record.punchOutTime ?? ""}:${record.status}`,
+        `${record._id}:${record.punchInTime ?? ""}:${record.punchOutTime ?? ""}:${record.status}:${record.punchInSelfieReviewStatus ?? ""}:${record.punchOutSelfieReviewStatus ?? ""}`,
     )
     .join("|");
 
@@ -95,6 +97,7 @@ const AttendanceSummary = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [reviewingSelfie, setReviewingSelfie] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [editError, setEditError] = useState("");
   const [editingRecord, setEditingRecord] = useState<AttendanceRecord | null>(
@@ -226,6 +229,12 @@ const AttendanceSummary = () => {
       icon: ScanFace,
     },
     {
+      label: "Selfie punches",
+      value: Number(summary?.selfiePunches ?? 0),
+      color: "text-amber-700 dark:text-amber-300",
+      icon: Camera,
+    },
+    {
       label: "Present",
       value: Number(summary?.present ?? 0),
       color: "text-emerald-700 dark:text-emerald-300",
@@ -243,13 +252,15 @@ const AttendanceSummary = () => {
   const recordRows = records.map((record) => {
     const employee = employees.find((item) => item._id === record.employeeId);
     const sources = [record.punchInSource, record.punchOutSource];
-    const deviceLabel = sources.includes("face")
-      ? "Face"
-      : sources.includes("office")
-        ? "Office"
-        : sources.includes("manual")
-          ? "Manual"
-          : "Mobile";
+    const deviceLabel = sources.includes("selfie")
+      ? "Selfie review"
+      : sources.includes("face")
+        ? "Face"
+        : sources.includes("office")
+          ? "Office"
+          : sources.includes("manual")
+            ? "Manual"
+            : "Mobile";
     const punchIn = record.punchInTime
       ? new Intl.DateTimeFormat("en-IN", {
           timeZone: "Asia/Kolkata",
@@ -297,6 +308,80 @@ const AttendanceSummary = () => {
     }
   };
 
+  const markSelfieReviewed = async (
+    recordId: string,
+    punchSide: "punchIn" | "punchOut",
+  ) => {
+    const reviewKey = `${recordId}:${punchSide}`;
+    setReviewingSelfie(reviewKey);
+    setError("");
+    try {
+      const updatedRecord = await attendanceService.reviewSelfie(
+        recordId,
+        punchSide,
+      );
+      const updatedRecords = records.map((record) =>
+        record._id === recordId ? updatedRecord : record,
+      );
+      setRecords(updatedRecords);
+      recordsSignature.current = getRecordsSignature(updatedRecords);
+      showToast("Selfie marked as reviewed.", "success");
+    } catch (reviewError) {
+      setError(extractErrorMessage(reviewError));
+    } finally {
+      setReviewingSelfie(null);
+    }
+  };
+
+  const renderSelfieEvidence = (
+    record: AttendanceRecord,
+    punchSide: "punchIn" | "punchOut",
+    url?: string,
+  ) => {
+    const reviewStatus =
+      punchSide === "punchIn"
+        ? record.punchInSelfieReviewStatus
+        : record.punchOutSelfieReviewStatus;
+    const label =
+      punchSide === "punchIn" ? "Punch-in photo" : "Punch-out photo";
+    const reviewKey = `${record._id}:${punchSide}`;
+    if (!url && reviewStatus !== "PENDING" && reviewStatus !== "REVIEWED") {
+      return null;
+    }
+    return (
+      <div key={punchSide} className="flex flex-col items-start gap-1">
+        <AttendancePhotoLink label={label} url={url} />
+        {reviewStatus === "PENDING" && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-amber-700 dark:text-amber-300">
+              Pending review
+            </span>
+            {url && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                isLoading={reviewingSelfie === reviewKey}
+                disabled={Boolean(reviewingSelfie)}
+                onClick={() =>
+                  void markSelfieReviewed(record._id, punchSide)
+                }
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Mark reviewed
+              </Button>
+            )}
+          </div>
+        )}
+        {reviewStatus === "REVIEWED" && (
+          <span className="text-xs font-medium text-emerald-700 dark:text-emerald-300">
+            Reviewed
+          </span>
+        )}
+      </div>
+    );
+  };
+
   const downloadAttendance = async () => {
     const [yearText, monthText] = exportMonth.split("-");
     const month = Number(monthText);
@@ -324,8 +409,8 @@ const AttendanceSummary = () => {
           <p className="page-kicker">Daily operations</p>
           <h1 className="page-title">Attendance</h1>
           <p className="page-subtitle">
-            Review and edit daily attendance, or download a monthly Excel
-            register.
+            Review and edit daily attendance, check selfie punches, or download
+            a monthly Excel register.
           </p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(150px,1fr)_minmax(150px,1fr)_auto]">
@@ -454,16 +539,22 @@ const AttendanceSummary = () => {
                         </td>
                         <td className="px-5 py-4">
                           <div className="flex flex-col gap-2">
-                            <AttendancePhotoLink
-                              label="Punch-in photo"
-                              url={record.punchInFaceImageUrl}
-                            />
-                            <AttendancePhotoLink
-                              label="Punch-out photo"
-                              url={record.punchOutFaceImageUrl}
-                            />
+                            {renderSelfieEvidence(
+                              record,
+                              "punchIn",
+                              record.punchInFaceImageUrl,
+                            )}
+                            {renderSelfieEvidence(
+                              record,
+                              "punchOut",
+                              record.punchOutFaceImageUrl,
+                            )}
                             {!record.punchInFaceImageUrl &&
                               !record.punchOutFaceImageUrl &&
+                              record.punchInSelfieReviewStatus !== "PENDING" &&
+                              record.punchInSelfieReviewStatus !== "REVIEWED" &&
+                              record.punchOutSelfieReviewStatus !== "PENDING" &&
+                              record.punchOutSelfieReviewStatus !== "REVIEWED" &&
                               "—"}
                           </div>
                         </td>
@@ -558,20 +649,26 @@ const AttendanceSummary = () => {
                         </dd>
                       </div>
                       {(record.punchInFaceImageUrl ||
-                        record.punchOutFaceImageUrl) && (
+                        record.punchOutFaceImageUrl ||
+                        record.punchInSelfieReviewStatus === "PENDING" ||
+                        record.punchOutSelfieReviewStatus === "PENDING" ||
+                        record.punchInSelfieReviewStatus === "REVIEWED" ||
+                        record.punchOutSelfieReviewStatus === "REVIEWED") && (
                         <div className="col-span-2">
                           <dt className="text-xs text-primary-500 dark:text-ink-muted">
                             Attendance photos
                           </dt>
                           <dd className="mt-2 flex flex-wrap gap-3">
-                            <AttendancePhotoLink
-                              label="Punch-in photo"
-                              url={record.punchInFaceImageUrl}
-                            />
-                            <AttendancePhotoLink
-                              label="Punch-out photo"
-                              url={record.punchOutFaceImageUrl}
-                            />
+                            {renderSelfieEvidence(
+                              record,
+                              "punchIn",
+                              record.punchInFaceImageUrl,
+                            )}
+                            {renderSelfieEvidence(
+                              record,
+                              "punchOut",
+                              record.punchOutFaceImageUrl,
+                            )}
                           </dd>
                         </div>
                       )}

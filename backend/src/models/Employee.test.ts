@@ -57,6 +57,36 @@ test("marks private fields as excluded from default database projections", () =>
   assert.equal(Employee.schema.path("education")?.options.select, false);
 });
 
+test("supports secondary-only education and optional additional qualifications", async () => {
+  const employee = new Employee({
+    education: {
+      secondary: {
+        institution: "School",
+        boardOrUniversity: "Board",
+        passingYear: 2010,
+        marksOrGrade: "80%",
+      },
+      additional: [
+        {
+          qualification: "DIPLOMA",
+          institution: "College",
+          boardOrUniversity: "Technical Board",
+          passingYear: 2014,
+          marksOrGrade: "Pass",
+        },
+      ],
+    },
+  });
+  const error = await employee.validate().then(
+    () => null,
+    (validationError) => validationError,
+  );
+
+  assert.equal(error?.errors.education, undefined);
+  assert.equal(error?.errors["education.secondary"], undefined);
+  assert.equal(error?.errors["education.additional.0"], undefined);
+});
+
 test("defaults new and legacy employees to face-only attendance", () => {
   const employee = new Employee();
   assert.equal(employee.attendanceMode, "FACE_ONLY");

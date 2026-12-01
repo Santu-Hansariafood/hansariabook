@@ -47,7 +47,9 @@ import {
   type EmployeeImportResult,
   type EmployeeImportRow,
   type EmployeeInput,
+  type EmployeeAdditionalEducationInput,
   type EmployeeEducationInput,
+  type EmployeeEducationQualification,
   type EmployeeSalaryInput,
 } from "../../services/employeeService";
 import { extractErrorMessage } from "../../utils/errorHandler";
@@ -77,6 +79,20 @@ type LookupKind = "branches" | "departments" | "designations" | "shifts";
 type LookupField = "branchId" | "departmentId" | "designationId" | "shiftId";
 type EmployeeLetterType = "joining" | "experience" | "bonus";
 type EmployeeLetterhead = "company" | "text";
+
+const educationQualificationOptions: {
+  value: EmployeeEducationQualification;
+  label: string;
+}[] = [
+  { value: "HIGHER_SECONDARY", label: "Higher Secondary" },
+  { value: "GRADUATION", label: "Graduation" },
+  { value: "MASTERS", label: "Masters" },
+  { value: "DIPLOMA", label: "Diploma" },
+  { value: "ITI", label: "ITI" },
+  { value: "CERTIFICATE", label: "Certificate" },
+  { value: "DOCTORATE", label: "Doctorate / PhD" },
+  { value: "OTHER", label: "Other" },
+];
 
 const employeeLetterTypes: { type: EmployeeLetterType; label: string }[] = [
   { type: "joining", label: "Appointment letter" },
@@ -122,31 +138,26 @@ interface SalaryFormValues {
   ptDeduction: string;
 }
 
+const createEmptyEducationRecord = () => ({
+  institution: "",
+  boardOrUniversity: "",
+  passingYear: "",
+  marksOrGrade: "",
+});
+
+const createEmptyAdditionalEducation =
+  (): EmployeeAdditionalEducationInput => ({
+    qualification: "HIGHER_SECONDARY",
+    customQualification: "",
+    institution: "",
+    boardOrUniversity: "",
+    passingYear: "",
+    marksOrGrade: "",
+  });
+
 const createEmptyEducation = (): EmployeeEducationInput => ({
-  secondary: {
-    institution: "",
-    boardOrUniversity: "",
-    passingYear: "",
-    marksOrGrade: "",
-  },
-  higherSecondary: {
-    institution: "",
-    boardOrUniversity: "",
-    passingYear: "",
-    marksOrGrade: "",
-  },
-  graduation: {
-    institution: "",
-    boardOrUniversity: "",
-    passingYear: "",
-    marksOrGrade: "",
-  },
-  masters: {
-    institution: "",
-    boardOrUniversity: "",
-    passingYear: "",
-    marksOrGrade: "",
-  },
+  secondary: createEmptyEducationRecord(),
+  additional: [],
 });
 
 const emptyForm: EmployeeFormValues = {
@@ -750,15 +761,77 @@ const EmployeeList = () => {
   };
 
   const updateEducationField = (
-    level: keyof EmployeeEducationInput,
-    field: "institution" | "boardOrUniversity" | "passingYear" | "marksOrGrade",
+    field: keyof EmployeeEducationInput["secondary"],
     value: string,
   ) => {
     setForm((current) => ({
       ...current,
       education: {
         ...current.education,
-        [level]: { ...current.education[level], [field]: value },
+        secondary: { ...current.education.secondary, [field]: value },
+      },
+    }));
+  };
+
+  const updateAdditionalEducationField = (
+    index: number,
+    field: Exclude<keyof EmployeeAdditionalEducationInput, "qualification">,
+    value: string,
+  ) => {
+    setForm((current) => ({
+      ...current,
+      education: {
+        ...current.education,
+        additional: current.education.additional.map((record, recordIndex) =>
+          recordIndex === index ? { ...record, [field]: value } : record,
+        ),
+      },
+    }));
+  };
+
+  const updateAdditionalEducationQualification = (
+    index: number,
+    value: EmployeeEducationQualification,
+  ) => {
+    setForm((current) => ({
+      ...current,
+      education: {
+        ...current.education,
+        additional: current.education.additional.map((record, recordIndex) =>
+          recordIndex === index
+            ? {
+                ...record,
+                qualification: value,
+                customQualification:
+                  value === "OTHER" ? record.customQualification : "",
+              }
+            : record,
+        ),
+      },
+    }));
+  };
+
+  const addAdditionalEducation = () => {
+    setForm((current) => ({
+      ...current,
+      education: {
+        ...current.education,
+        additional: [
+          ...current.education.additional,
+          createEmptyAdditionalEducation(),
+        ],
+      },
+    }));
+  };
+
+  const removeAdditionalEducation = (index: number) => {
+    setForm((current) => ({
+      ...current,
+      education: {
+        ...current.education,
+        additional: current.education.additional.filter(
+          (_, recordIndex) => recordIndex !== index,
+        ),
       },
     }));
   };
@@ -1454,6 +1527,24 @@ const EmployeeList = () => {
               <p className="mt-1 text-sm text-primary-500 dark:text-ink-muted">
                 Employee code is assigned automatically.
               </p>
+              {editingEmployee && (
+                <div className="mt-3 flex items-center gap-3">
+                  {editingEmployee.profilePhoto ? (
+                    <LazyImage
+                      src={editingEmployee.profilePhoto}
+                      alt={`${editingEmployee.name} profile`}
+                      className="h-14 w-14 rounded-full object-cover"
+                    />
+                  ) : (
+                    <span className="flex h-14 w-14 items-center justify-center rounded-full bg-primary-100 text-lg font-semibold text-primary-700 dark:bg-night-raised dark:text-ink-soft">
+                      {editingEmployee.name.slice(0, 1).toUpperCase()}
+                    </span>
+                  )}
+                  <span className="text-sm text-primary-600 dark:text-ink-muted">
+                    Current employee photo, visible to admin and HR
+                  </span>
+                </div>
+              )}
             </div>
             <Button
               type="button"
@@ -1616,52 +1707,142 @@ const EmployeeList = () => {
                   Education details
                 </h3>
                 <p className="mt-1 text-xs text-primary-500 dark:text-ink-muted">
-                  Add institution, board or university, passing year, and marks
-                  or CGPA for all four levels. Leave these blank while editing
-                  to keep the saved education records.
+                  Secondary education is required for new employees. Add other
+                  qualifications as needed; existing records are kept when
+                  editing.
                 </p>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
-                {(
-                  [
-                    ["secondary", "Secondary"],
-                    ["higherSecondary", "Higher Secondary"],
-                    ["graduation", "Graduation"],
-                    ["masters", "Masters"],
-                  ] as const
-                ).map(([level, label]) => (
-                  <fieldset
-                    key={level}
-                    className="grid gap-3 rounded-xl border border-primary-100 dark:border-night-line p-3"
-                  >
-                    <legend className="px-1 text-xs font-semibold text-primary-800 dark:text-ink-soft">
-                      {label}
-                    </legend>
+                <fieldset className="grid gap-3 rounded-xl border border-primary-100 dark:border-night-line p-3">
+                  <legend className="px-1 text-xs font-semibold text-primary-800 dark:text-ink-soft">
+                    Secondary
+                  </legend>
+                  <InputField
+                    label="Institution"
+                    maxLength={160}
+                    value={form.education.secondary.institution}
+                    onChange={(event) =>
+                      updateEducationField("institution", event.target.value)
+                    }
+                    required={!editingEmployee}
+                  />
+                  <InputField
+                    label="Board / university"
+                    maxLength={160}
+                    value={form.education.secondary.boardOrUniversity}
+                    onChange={(event) =>
+                      updateEducationField(
+                        "boardOrUniversity",
+                        event.target.value,
+                      )
+                    }
+                    required={!editingEmployee}
+                  />
+                  <div className="grid gap-3 sm:grid-cols-2">
                     <InputField
-                      label="Institution"
-                      maxLength={160}
-                      value={form.education[level].institution}
+                      label="Passing year"
+                      type="number"
+                      min={1900}
+                      max={new Date().getFullYear()}
+                      value={form.education.secondary.passingYear}
                       onChange={(event) =>
-                        updateEducationField(
-                          level,
-                          "institution",
-                          event.target.value,
-                        )
+                        updateEducationField("passingYear", event.target.value)
                       }
                       required={!editingEmployee}
                     />
                     <InputField
+                      label="Marks / CGPA"
+                      maxLength={32}
+                      value={form.education.secondary.marksOrGrade}
+                      onChange={(event) =>
+                        updateEducationField("marksOrGrade", event.target.value)
+                      }
+                      required={!editingEmployee}
+                    />
+                  </div>
+                </fieldset>
+                {form.education.additional.map((record, index) => (
+                  <fieldset
+                    key={`additional-education-${index}`}
+                    className="grid gap-3 rounded-xl border border-primary-100 dark:border-night-line p-3"
+                  >
+                    <legend className="px-1 text-xs font-semibold text-primary-800 dark:text-ink-soft">
+                      Additional qualification {index + 1}
+                    </legend>
+                    <div className="flex items-end gap-2">
+                      <SelectField
+                        wrapperClassName="min-w-0 flex-1"
+                        label="Qualification"
+                        value={record.qualification}
+                        onChange={(event) => {
+                          const option = educationQualificationOptions.find(
+                            ({ value }) => value === event.target.value,
+                          );
+                          if (option) {
+                            updateAdditionalEducationQualification(
+                              index,
+                              option.value,
+                            );
+                          }
+                        }}
+                        required
+                      >
+                        {educationQualificationOptions.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </SelectField>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Remove additional qualification ${index + 1}`}
+                        onClick={() => removeAdditionalEducation(index)}
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </Button>
+                    </div>
+                    {record.qualification === "OTHER" && (
+                      <InputField
+                        label="Qualification name"
+                        maxLength={120}
+                        value={record.customQualification}
+                        onChange={(event) =>
+                          updateAdditionalEducationField(
+                            index,
+                            "customQualification",
+                            event.target.value,
+                          )
+                        }
+                        required
+                      />
+                    )}
+                    <InputField
+                      label="Institution"
+                      maxLength={160}
+                      value={record.institution}
+                      onChange={(event) =>
+                        updateAdditionalEducationField(
+                          index,
+                          "institution",
+                          event.target.value,
+                        )
+                      }
+                      required
+                    />
+                    <InputField
                       label="Board / university"
                       maxLength={160}
-                      value={form.education[level].boardOrUniversity}
+                      value={record.boardOrUniversity}
                       onChange={(event) =>
-                        updateEducationField(
-                          level,
+                        updateAdditionalEducationField(
+                          index,
                           "boardOrUniversity",
                           event.target.value,
                         )
                       }
-                      required={!editingEmployee}
+                      required
                     />
                     <div className="grid gap-3 sm:grid-cols-2">
                       <InputField
@@ -1669,32 +1850,42 @@ const EmployeeList = () => {
                         type="number"
                         min={1900}
                         max={new Date().getFullYear()}
-                        value={form.education[level].passingYear}
+                        value={record.passingYear}
                         onChange={(event) =>
-                          updateEducationField(
-                            level,
+                          updateAdditionalEducationField(
+                            index,
                             "passingYear",
                             event.target.value,
                           )
                         }
-                        required={!editingEmployee}
+                        required
                       />
                       <InputField
                         label="Marks / CGPA"
                         maxLength={32}
-                        value={form.education[level].marksOrGrade}
+                        value={record.marksOrGrade}
                         onChange={(event) =>
-                          updateEducationField(
-                            level,
+                          updateAdditionalEducationField(
+                            index,
                             "marksOrGrade",
                             event.target.value,
                           )
                         }
-                        required={!editingEmployee}
+                        required
                       />
                     </div>
                   </fieldset>
                 ))}
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="sm:col-span-2"
+                  disabled={form.education.additional.length >= 10}
+                  onClick={addAdditionalEducation}
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Add qualification
+                </Button>
               </div>
             </section>
             <InputField

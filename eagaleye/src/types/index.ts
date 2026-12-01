@@ -141,10 +141,12 @@ export interface AttendanceRecord {
   date: string;
   punchInTime?: string;
   punchOutTime?: string;
-  punchInSource?: "mobile" | "office" | "manual" | "face";
-  punchOutSource?: "mobile" | "office" | "manual" | "face";
+  punchInSource?: "mobile" | "office" | "manual" | "face" | "selfie";
+  punchOutSource?: "mobile" | "office" | "manual" | "face" | "selfie";
   punchInFaceImageUrl?: string;
   punchOutFaceImageUrl?: string;
+  punchInSelfieReviewStatus?: "NOT_REQUIRED" | "PENDING" | "REVIEWED";
+  punchOutSelfieReviewStatus?: "NOT_REQUIRED" | "PENDING" | "REVIEWED";
   punchInLocation?: GeoLocation;
   punchOutLocation?: GeoLocation;
   locationTrackingConsentAt?: string;
@@ -199,6 +201,7 @@ export interface AttendanceSummary {
   mobilePunches?: number;
   officePunches?: number;
   facePunches?: number;
+  selfiePunches?: number;
   manualPunches?: number;
   [key: string]: unknown;
 }

@@ -16,12 +16,50 @@ const educationRecordSchema = new mongoose.Schema(
   { _id: false },
 );
 
+const additionalEducationRecordSchema = new mongoose.Schema(
+  {
+    qualification: {
+      type: String,
+      required: true,
+      enum: [
+        "HIGHER_SECONDARY",
+        "GRADUATION",
+        "MASTERS",
+        "DIPLOMA",
+        "ITI",
+        "CERTIFICATE",
+        "DOCTORATE",
+        "OTHER",
+      ],
+    },
+    customQualification: { type: String, trim: true, maxlength: 120 },
+    institution: { type: String, required: true, trim: true, maxlength: 160 },
+    boardOrUniversity: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: 160,
+    },
+    passingYear: { type: Number, required: true, min: 1900 },
+    marksOrGrade: { type: String, required: true, trim: true, maxlength: 32 },
+  },
+  { _id: false },
+);
+
 const educationSchema = new mongoose.Schema(
   {
     secondary: { type: educationRecordSchema, required: true },
-    higherSecondary: { type: educationRecordSchema, required: true },
-    graduation: { type: educationRecordSchema, required: true },
-    masters: { type: educationRecordSchema, required: true },
+    higherSecondary: { type: educationRecordSchema },
+    graduation: { type: educationRecordSchema },
+    masters: { type: educationRecordSchema },
+    additional: {
+      type: [additionalEducationRecordSchema],
+      default: [],
+      validate: {
+        validator: (records: unknown[]) => records.length <= 10,
+        message: "At most 10 additional education records are allowed",
+      },
+    },
   },
   { _id: false },
 );

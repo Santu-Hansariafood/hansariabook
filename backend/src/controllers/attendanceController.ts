@@ -137,7 +137,7 @@ export const listAttendanceRecords = async (req, res) => {
     Object.assign(filter, { date: { $gte: date, $lt: nextDate } });
   }
   const projection =
-    "_id tenantId employeeId date punchInTime punchOutTime punchInSource punchOutSource status fineAmount overtimeMinutes" +
+    "_id tenantId employeeId date punchInTime punchOutTime punchInSource punchOutSource punchInSelfieReviewStatus punchOutSelfieReviewStatus status fineAmount overtimeMinutes" +
     (includeFaceImages
       ? " +punchInFaceImagePath +punchOutFaceImagePath"
       : "");
@@ -228,6 +228,41 @@ export const updateAttendanceRecord = async (req, res) => {
   res
     .status(200)
     .json({ success: true, data: await addAttendanceFaceImageUrls(record) });
+};
+
+export const reviewAttendanceSelfie = async (req, res) => {
+  const { punchSide } = req.body;
+  if (punchSide !== "punchIn" && punchSide !== "punchOut") {
+    throw {
+      statusCode: 400,
+      message: "punchSide must be punchIn or punchOut",
+    };
+  }
+  const reviewField =
+    punchSide === "punchIn"
+      ? "punchInSelfieReviewStatus"
+      : "punchOutSelfieReviewStatus";
+  const record = await AttendanceRecord.findOne({
+    _id: req.params.id,
+    tenantId: req.user.tenantId,
+  }).select("+punchInFaceImagePath +punchOutFaceImagePath");
+  if (!record) {
+    throw { statusCode: 404, message: "Attendance record not found" };
+  }
+  if (record[reviewField] !== "PENDING") {
+    throw {
+      statusCode: 409,
+      message: "This attendance selfie is not awaiting review",
+    };
+  }
+  record[reviewField] = "REVIEWED";
+  record.updatedBy = req.user.userId;
+  await record.save();
+  res.set("Cache-Control", "private, no-store");
+  res.status(200).json({
+    success: true,
+    data: await addAttendanceFaceImageUrls(record.toObject()),
+  });
 };
 
 export const getMonthlyAttendanceReport = async (req, res) => {
@@ -461,6 +496,117 @@ export const punchWithFace = async (req, res) => {
     }
     throw punchError;
   }
+};
+
+export const punchWithSelfie = async (req, res) => {
+  const employeeId = req.user.employeeId;
+  if (req.user.role !== "employee" || !employeeId) {
+    throw {
+      statusCode: 403,
+      message: "Selfie attendance is only available to a linked employee",
+    };
+  }
+  if (req.body?.consent !== true && req.body?.consent !== "true") {
+    throw {
+      statusCode: 400,
+      message: "Consent is required to upload a punch selfie",
+    };
+  }
+  const image = req.file;
+  if (
+    !image ||
+    image.mimetype !== "image/jpeg" ||
+    image.buffer.length < 3 ||
+    image.buffer[0] !== 0xff ||
+    image.buffer[1] !== 0xd8 ||
+    image.buffer[2] !== 0xff
+  ) {
+    throw {
+      statusCode: 400,
+      message: "A valid JPEG selfie is required for attendance",
+    };
+  }
+
+  const employee = await Employee.findOne({
+    _id: employeeId,
+    tenantId: req.user.tenantId,
+    isActive: true,
+  }).select("attendanceMode");
+  if (!employee) {
+    throw { statusCode: 404, message: "Active employee not found" };
+  }
+
+  let location;
+  let locationConsentAt;
+  if (employee.attendanceMode === "FACE_WITH_LOCATION") {
+    if (
+      req.body?.locationConsent !== true &&
+      req.body?.locationConsent !== "true"
+    ) {
+      throw {
+        statusCode: 400,
+        message: "Confirm location consent before recording attendance",
+      };
+    }
+    location = readLocation(req.body.location);
+    locationConsentAt = new Date();
+  }
+
+  const today = getIndiaBusinessDate();
+  const existing = await AttendanceRecord.findOne({
+    tenantId: req.user.tenantId,
+    employeeId,
+    date: today,
+  });
+  if (existing?.punchOutTime) {
+    throw {
+      statusCode: 409,
+      message: "Attendance is already complete for today",
+    };
+  }
+
+  const imagePath = await uploadAttendanceFaceImage(
+    req.user.tenantId,
+    employeeId,
+    image.buffer,
+    today,
+  );
+  const faceCapture = { path: imagePath, consentAt: new Date() };
+  let record;
+  try {
+    record = existing?.punchInTime
+      ? await attendanceService.punchOut(
+          req.user.tenantId,
+          employeeId,
+          location,
+          "selfie",
+          faceCapture,
+          locationConsentAt,
+        )
+      : await attendanceService.punchIn(
+          req.user.tenantId,
+          employeeId,
+          location,
+          "selfie",
+          faceCapture,
+          locationConsentAt,
+        );
+  } catch (punchError) {
+    try {
+      await deleteAttendanceFaceImages([imagePath]);
+    } catch (cleanupError) {
+      console.error(
+        "Unable to remove selfie after failed attendance punch:",
+        cleanupError,
+      );
+    }
+    throw punchError;
+  }
+  res.set("Cache-Control", "private, no-store");
+  res.status(200).json({
+    success: true,
+    data: await addAttendanceFaceImageUrls(record.toObject()),
+  });
 };
 
 export const createFaceAttendanceChallenge = async (req, res) => {

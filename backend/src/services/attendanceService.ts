@@ -19,7 +19,9 @@ const startOfDay = (d) => {
 };
 
 const getPunchSource = (deviceType) =>
-  ["office", "manual", "face"].includes(deviceType) ? deviceType : "mobile";
+  ["office", "manual", "face", "selfie"].includes(deviceType)
+    ? deviceType
+    : "mobile";
 
 export const punchIn = async (
   tenantId,
@@ -81,6 +83,9 @@ export const punchIn = async (
       punchInFaceImagePath: faceCapture.path,
       punchInFaceConsentAt: faceCapture.consentAt,
     }),
+    ...(deviceType === "selfie" && {
+      punchInSelfieReviewStatus: "PENDING" as const,
+    }),
     ...(location && { punchInLocation: location }),
     ...(locationConsentAt && {
       punchInLocationConsentAt: locationConsentAt,
@@ -97,6 +102,9 @@ export const punchIn = async (
     if (faceCapture) {
       existing.punchInFaceImagePath = faceCapture.path;
       existing.punchInFaceConsentAt = faceCapture.consentAt;
+    }
+    if (deviceType === "selfie") {
+      existing.punchInSelfieReviewStatus = "PENDING";
     }
     if (location) existing.punchInLocation = location;
     if (locationConsentAt) {
@@ -165,6 +173,12 @@ export const punchOut = async (
   if (!record || !record.punchInTime) {
     throw { statusCode: 404, message: "No punch-in record found for today" };
   }
+  if (record.punchOutTime) {
+    throw {
+      statusCode: 409,
+      message: "Employee has already punched out today",
+    };
+  }
   const now = new Date();
   const workingHours =
     (now.getTime() - record.punchInTime.getTime()) / (1000 * 60 * 60);
@@ -185,6 +199,9 @@ export const punchOut = async (
   if (faceCapture) {
     record.punchOutFaceImagePath = faceCapture.path;
     record.punchOutFaceConsentAt = faceCapture.consentAt;
+  }
+  if (deviceType === "selfie") {
+    record.punchOutSelfieReviewStatus = "PENDING";
   }
   record.workingHours = Math.round(workingHours * 100) / 100;
   record.overtimeMinutes = overtimeMinutes;
@@ -300,6 +317,9 @@ export const getAttendanceSummary = async (tenantId, date, branchId) => {
   const facePunches = records.filter(
     (r) => r.punchInSource === "face" || r.punchOutSource === "face",
   ).length;
+  const selfiePunches = records.filter(
+    (r) => r.punchInSource === "selfie" || r.punchOutSource === "selfie",
+  ).length;
   const manualPunches = records.filter(
     (r) => r.punchInSource === "manual" || r.punchOutSource === "manual",
   ).length;
@@ -315,6 +335,7 @@ export const getAttendanceSummary = async (tenantId, date, branchId) => {
     mobilePunches,
     officePunches,
     facePunches,
+    selfiePunches,
     manualPunches,
   };
 };

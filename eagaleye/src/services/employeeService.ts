@@ -15,11 +15,27 @@ export interface EmployeeEducationRecordInput {
   marksOrGrade: string;
 }
 
+export type EmployeeEducationQualification =
+  | "HIGHER_SECONDARY"
+  | "GRADUATION"
+  | "MASTERS"
+  | "DIPLOMA"
+  | "ITI"
+  | "CERTIFICATE"
+  | "DOCTORATE"
+  | "OTHER";
+
+export interface EmployeeAdditionalEducationInput extends EmployeeEducationRecordInput {
+  qualification: EmployeeEducationQualification;
+  customQualification: string;
+}
+
 export interface EmployeeEducationInput {
   secondary: EmployeeEducationRecordInput;
-  higherSecondary: EmployeeEducationRecordInput;
-  graduation: EmployeeEducationRecordInput;
-  masters: EmployeeEducationRecordInput;
+  higherSecondary?: EmployeeEducationRecordInput;
+  graduation?: EmployeeEducationRecordInput;
+  masters?: EmployeeEducationRecordInput;
+  additional: EmployeeAdditionalEducationInput[];
 }
 
 export interface EmployeeInput {

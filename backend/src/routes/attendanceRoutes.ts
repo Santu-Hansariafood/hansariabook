@@ -8,6 +8,8 @@ import {
   punchIn,
   punchOut,
   punchWithFace,
+  punchWithSelfie,
+  reviewAttendanceSelfie,
   createFaceAttendanceChallenge,
   guideFaceAttendance,
   recordAttendanceLocation,
@@ -33,6 +35,28 @@ const faceImageUpload = multer({
 router.use(authenticate);
 router.post("/punch-in", punchIn);
 router.post("/punch-out", punchOut);
+router.post(
+  "/selfie-punch",
+  (req, res, next) => {
+    faceImageUpload.single("selfie")(req, res, (error) => {
+      if (error?.code === "LIMIT_FILE_SIZE") {
+        return next({
+          statusCode: 413,
+          message: "The attendance selfie must be smaller than 2 MB",
+        });
+      }
+      if (error instanceof multer.MulterError) {
+        return next({
+          statusCode: 400,
+          message: "Invalid attendance selfie upload",
+        });
+      }
+      if (error) return next(error);
+      next();
+    });
+  },
+  punchWithSelfie,
+);
 router.post("/location-update", recordAttendanceLocation);
 router.get("/location-status", getLocationTrackingStatus);
 router.post("/location-consent", updateAttendanceLocationConsent);
@@ -92,5 +116,10 @@ router.get(
 router.get("/", listAttendanceRecords);
 router.get("/:id", getAttendanceRecord);
 router.put("/:id", authorize("admin", "hr"), updateAttendanceRecord);
+router.patch(
+  "/:id/selfie-review",
+  authorize("admin", "hr"),
+  reviewAttendanceSelfie,
+);
 
 export default router;

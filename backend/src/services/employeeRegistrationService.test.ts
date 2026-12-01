@@ -88,7 +88,7 @@ test("validates required name, Indian mobile, PF UAN, PAN, and email formats", (
 test("validates required private details and encrypts identifiers", () => {
   const data = prepareEmployeePrivateData(validPrivateData, true);
 
-  assert.equal(data.education?.secondary.passingYear, 2010);
+  assert.equal(data.education?.secondary?.passingYear, 2010);
   assert.equal("voterIdEncrypted" in data, false);
   assert.ok(data.aadhaarEncrypted);
   assert.ok(data.panEncrypted);
@@ -125,11 +125,85 @@ test("rejects invalid identifiers and incomplete education", () => {
       prepareEmployeePrivateData(
         {
           ...validPrivateData,
-          education: { ...validEducation, masters: undefined },
+          education: { ...validEducation, secondary: undefined },
         },
         true,
       ),
-    hasMessage("Masters education details are required"),
+    hasMessage("Secondary education details are required"),
+  );
+});
+
+test("accepts Secondary as the only required education record", () => {
+  const data = prepareEmployeePrivateData(
+    {
+      ...validPrivateData,
+      education: { secondary: validEducation.secondary },
+    },
+    true,
+  );
+
+  assert.equal(data.education?.secondary?.passingYear, 2010);
+  assert.equal(data.education?.additional?.length, 0);
+});
+
+test("validates additional education choices and retains partial edit input", () => {
+  const education = {
+    secondary: {
+      institution: "",
+      boardOrUniversity: "",
+      passingYear: "",
+      marksOrGrade: "",
+    },
+    additional: [
+      {
+        qualification: "OTHER",
+        customQualification: "Vocational course",
+        institution: "Training Center",
+        boardOrUniversity: "State Board",
+        passingYear: "2020",
+        marksOrGrade: "Pass",
+      },
+    ],
+  };
+  const data = prepareEmployeePrivateData(
+    { ...validPrivateData, education },
+    false,
+  );
+
+  assert.equal(data.education?.secondary, undefined);
+  assert.equal(
+    data.education?.additional?.[0]?.customQualification,
+    "Vocational course",
+  );
+  assert.throws(
+    () =>
+      prepareEmployeePrivateData(
+        {
+          ...validPrivateData,
+          education: {
+            ...education,
+            additional: [{ ...education.additional[0], qualification: "UNLISTED" }],
+          },
+        },
+        false,
+      ),
+    hasMessage("Additional education 1 has an invalid qualification"),
+  );
+  assert.throws(
+    () =>
+      prepareEmployeePrivateData(
+        {
+          ...validPrivateData,
+          education: {
+            ...education,
+            additional: [
+              { ...education.additional[0], customQualification: "  " },
+            ],
+          },
+        },
+        false,
+      ),
+    hasMessage("Additional education 1 qualification is required"),
   );
 });
 

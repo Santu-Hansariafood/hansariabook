@@ -1,18 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Camera,
   CameraOff,
   CheckCircle2,
   Clock3,
-  ScanFace,
   ShieldCheck,
 } from "lucide-react";
 import Button from "../../components/ui/Button";
-import LazyImage from "../../components/ui/LazyImage";
 import { useToast } from "../../context/ToastContext";
-import {
-  attendanceService,
-  type FaceAttendanceChallenge,
-} from "../../services/attendanceService";
+import { attendanceService } from "../../services/attendanceService";
 import { employeeService } from "../../services/employeeService";
 import { captureFaceSnapshot } from "../../utils/faceRecognition";
 import { extractErrorMessage } from "../../utils/errorHandler";
@@ -20,40 +16,8 @@ import { useVisibleInterval } from "../../hooks/useVisibleInterval";
 import type {
   AttendanceMode,
   AttendanceRecord,
-  Employee,
-  FaceProfileStatus,
   GeoLocation,
 } from "../../types";
-
-type FaceScanResult = "matched" | "not-matched";
-
-type FaceScanStage = "idle" | "center" | "move" | "front" | "verifying";
-
-const faceScanStageOrder = ["center", "move", "front"] as const;
-const faceScanStageLabels = ["Look straight", "Move as shown", "Look straight"];
-const faceScanSettleMs = { center: 500, move: 3500, front: 1500 } as const;
-const maxFaceGuidanceAttempts = 10;
-
-const hasApiErrorCode = (error: unknown, code: string) => {
-  if (typeof error !== "object" || error === null || !("response" in error)) {
-    return false;
-  }
-  const response = error.response;
-  if (
-    typeof response !== "object" ||
-    response === null ||
-    !("data" in response)
-  ) {
-    return false;
-  }
-  const data = response.data;
-  return (
-    typeof data === "object" &&
-    data !== null &&
-    "code" in data &&
-    data.code === code
-  );
-};
 
 const getAttendanceSignature = (record: AttendanceRecord | null) =>
   record
@@ -83,7 +47,7 @@ const getCurrentLocation = (): Promise<GeoLocation> =>
         reject(
           new Error(
             locationError.code === locationError.PERMISSION_DENIED
-              ? "Location permission was denied. Allow location access to use face attendance with location."
+              ? "Location permission was denied. Allow location access to use selfie attendance with location."
               : "Unable to get your current location. Check device location services and try again.",
           ),
         ),
@@ -101,22 +65,16 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const scanInProgressRef = useRef(false);
   const punchInProgressRef = useRef(false);
+  const cameraStartInProgressRef = useRef(false);
   const cameraStreamRef = useRef<MediaStream | null>(null);
   const attendanceSignatureRef = useRef<string | null>(null);
   const attendanceRefreshInProgressRef = useRef(false);
   const [record, setRecord] = useState<AttendanceRecord | null>(null);
-  const [faceProfile, setFaceProfile] = useState<FaceProfileStatus | null>(
-    null,
-  );
-  const [employeeIdentity, setEmployeeIdentity] = useState<
-    Pick<Employee, "name" | "employeeCode"> | null
-  >(null);
-  const [faceChallenge, setFaceChallenge] =
-    useState<FaceAttendanceChallenge | null>(null);
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isOpeningCamera, setIsOpeningCamera] = useState(false);
   const [isPunching, setIsPunching] = useState(false);
-  const [faceConsent, setFaceConsent] = useState(false);
+  const [selfieConsent, setSelfieConsent] = useState(false);
   const [locationConsent, setLocationConsent] = useState(false);
   const [isUpdatingLocationConsent, setIsUpdatingLocationConsent] =
     useState(false);
@@ -125,17 +83,11 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
   );
   const [error, setError] = useState("");
   const [scanMessage, setScanMessage] = useState("");
-  const [scanStage, setScanStage] = useState<FaceScanStage>("idle");
-  const [faceScanResult, setFaceScanResult] =
-    useState<FaceScanResult | null>(null);
-  const [referencePhotoFailed, setReferencePhotoFailed] = useState(false);
 
   const stopCamera = useCallback(() => {
     cameraStreamRef.current?.getTracks().forEach((track) => track.stop());
     cameraStreamRef.current = null;
     setCameraStream(null);
-    setFaceChallenge(null);
-    setScanStage("idle");
     scanInProgressRef.current = false;
   }, []);
 
@@ -176,12 +128,9 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
     let isCurrent = true;
     const loadPunchData = async () => {
       setIsLoading(true);
-      const [attendanceResult, profileResult, employeeResult] =
+      const [attendanceResult, employeeResult] =
         await Promise.allSettled([
           attendanceService.getTodayRecord(employeeId),
-          allowFace
-            ? employeeService.getFaceProfile(employeeId)
-            : Promise.resolve(null),
           allowFace
             ? employeeService.getById(employeeId)
             : Promise.resolve(null),
@@ -194,22 +143,9 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
         setRecord(currentRecord);
         setLocationConsent(Boolean(currentRecord?.locationTrackingConsentAt));
       } else setError(extractErrorMessage(attendanceResult.reason));
-      if (profileResult.status === "fulfilled")
-        setFaceProfile(profileResult.value);
-      else if (
-        (profileResult.reason as { response?: { status?: number } })?.response
-          ?.status !== 404
-      ) {
-        setError(extractErrorMessage(profileResult.reason));
-      }
       if (employeeResult.status === "fulfilled") {
         const employee = employeeResult.value;
         setAttendanceMode(employee?.attendanceMode ?? "FACE_ONLY");
-        setEmployeeIdentity(
-          employee
-            ? { name: employee.name, employeeCode: employee.employeeCode }
-            : null,
-        );
       } else {
         setError(extractErrorMessage(employeeResult.reason));
       }
@@ -226,10 +162,6 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
     videoRef.current.srcObject = cameraStream;
     void videoRef.current.play();
   }, [cameraStream]);
-
-  useEffect(() => {
-    setReferencePhotoFailed(false);
-  }, [faceProfile?.profileImageUrl]);
 
   useEffect(
     () => () => {
@@ -271,7 +203,6 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
       attendanceSignatureRef.current =
         getAttendanceSignature(nextRecord);
       setRecord(nextRecord);
-      setFaceScanResult(null);
       setLocationConsent(Boolean(nextRecord.locationTrackingConsentAt));
       window.dispatchEvent(new Event("attendance:record-updated"));
       setScanMessage("Manual attendance recorded.");
@@ -288,89 +219,66 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
   };
 
   const startCamera = async () => {
-    setError("");
-    setScanMessage("");
-    setFaceScanResult(null);
-    if (!faceConsent) {
-      setError(
-        "Confirm the face-verification notice before opening the camera.",
-      );
-      return;
-    }
-    if (attendanceMode === "FACE_WITH_LOCATION" && !locationConsent) {
-      setError(
-        "Confirm location collection for punch times and movement updates before using face attendance.",
-      );
-      return;
-    }
-    if (!attendanceMode) {
-      setError("Unable to load your face attendance settings. Try again.");
-      return;
-    }
-    if (!faceProfile?.hasFaceProfile) {
-      setError(
-        "Face attendance is not enrolled for this account. Ask HR to enroll your face before punching in or out.",
-      );
-      return;
-    }
-    if (!faceProfile.profileImageUrl || referencePhotoFailed) {
-      setError(
-        "The enrolled face photo is unavailable, so the employee cannot be visually verified. Ask HR to re-enroll the face photo.",
-      );
-      return;
-    }
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setError(
-        "Camera access is unavailable on this device. Use a camera-enabled device or contact HR.",
-      );
-      return;
-    }
-    // Ask the server for the liveness prompt while the camera warms up so the
-    // scan can start the moment the video is ready.
-    const challengePromise = attendanceService.createFaceChallenge();
-    let stream: MediaStream;
+    if (cameraStartInProgressRef.current) return;
+    cameraStartInProgressRef.current = true;
+    setIsOpeningCamera(true);
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: {
-          facingMode: { ideal: "user" },
-          width: { ideal: 720 },
-          height: { ideal: 960 },
-        },
-      });
-    } catch (cameraError) {
-      void challengePromise.catch(() => undefined);
-      setError(
-        cameraError instanceof Error &&
-          cameraError.name === "NotAllowedError"
-          ? "Camera permission was not granted. Allow camera access to record attendance."
-          : extractErrorMessage(cameraError),
-      );
-      return;
+      setError("");
+      setScanMessage("");
+      if (!selfieConsent) {
+        setError("Confirm the selfie attendance notice before opening the camera.");
+        return;
+      }
+      if (attendanceMode === "FACE_WITH_LOCATION" && !locationConsent) {
+        setError("Confirm location collection before recording attendance.");
+        return;
+      }
+      if (!attendanceMode) {
+        setError("Unable to load your attendance settings. Try again.");
+        return;
+      }
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setError(
+          "Camera access is unavailable on this device. Use a camera-enabled device or contact HR.",
+        );
+        return;
+      }
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: {
+            facingMode: { ideal: "user" },
+            width: { ideal: 720 },
+            height: { ideal: 960 },
+          },
+        });
+      } catch (cameraError) {
+        setError(
+          cameraError instanceof Error &&
+            cameraError.name === "NotAllowedError"
+            ? "Camera permission was not granted. Allow camera access to record attendance."
+            : extractErrorMessage(cameraError),
+        );
+        return;
+      }
+      cameraStreamRef.current = stream;
+      setCameraStream(stream);
+      setScanMessage("Camera ready. Your selfie will be captured automatically.");
+    } finally {
+      cameraStartInProgressRef.current = false;
+      setIsOpeningCamera(false);
     }
-    let challenge: FaceAttendanceChallenge;
-    try {
-      challenge = await challengePromise;
-    } catch (challengeError) {
-      stream.getTracks().forEach((track) => track.stop());
-      setError(extractErrorMessage(challengeError));
-      return;
-    }
-    cameraStreamRef.current = stream;
-    setFaceChallenge(challenge);
-    setCameraStream(stream);
-    setScanStage("center");
-    setScanMessage("Camera ready. Look straight at the camera.");
   };
 
   useEffect(() => {
-    if (!cameraStream || !faceChallenge || scanInProgressRef.current) return;
+    if (!cameraStream || scanInProgressRef.current) return;
     let isCurrent = true;
     scanInProgressRef.current = true;
     const wait = (milliseconds: number) =>
       new Promise((resolve) => window.setTimeout(resolve, milliseconds));
 
-    const scan = async () => {
+    const captureAndPunch = async () => {
       let video = videoRef.current;
       for (let attempt = 0; attempt < 24; attempt += 1) {
         if (!isCurrent) return;
@@ -384,11 +292,10 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
         video = videoRef.current;
       }
       if (!video?.videoWidth || !video.videoHeight) {
-        throw new Error("The camera image is not ready. Try the face scan again.");
+        throw new Error("The camera image is not ready. Try again.");
       }
       setIsPunching(true);
-      // Prefetch the GPS fix (location mode) while the frames are captured so
-      // the punch does not wait on it afterwards.
+      punchInProgressRef.current = true;
       const pendingLocation =
         attendanceMode === "FACE_WITH_LOCATION"
           ? getCurrentLocation().then(
@@ -396,69 +303,30 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
               (locationError) => ({ value: undefined, error: locationError }),
             )
           : null;
-      const frames: Blob[] = [];
       try {
-        setScanStage("center");
-        setScanMessage("AI is checking your position. Look at the camera.");
-        let faceReady = false;
-        let lastGuidanceMessage =
-          "Move your face into view and face the camera.";
-        for (let attempt = 0; attempt < maxFaceGuidanceAttempts; attempt += 1) {
-          if (!isCurrent) return;
-          const guidance = await attendanceService.getFaceCameraGuidance(
-            faceChallenge.challengeId,
-            await captureFaceSnapshot(video),
-          );
-          if (!isCurrent) return;
-          lastGuidanceMessage = guidance.message;
-          setScanMessage(guidance.message);
-          if (guidance.ready) {
-            faceReady = true;
-            break;
-          }
-          if (attempt < maxFaceGuidanceAttempts - 1) await wait(750);
-        }
-        if (!faceReady) {
-          throw new Error(lastGuidanceMessage);
-        }
+        setScanMessage("Hold still. Taking your selfie...");
+        await wait(700);
         if (!isCurrent) return;
-        setScanMessage("Step 1 of 3 — face found. Look straight at the camera.");
-        await wait(faceScanSettleMs.center);
+        const selfie = await captureFaceSnapshot(video);
         if (!isCurrent) return;
-        frames.push(await captureFaceSnapshot(video));
-        if (!isCurrent) return;
-
-        setScanStage("move");
-        setScanMessage(`Step 2 of 3 — ${faceChallenge.prompt}`);
-        await wait(faceScanSettleMs.move);
-        if (!isCurrent) return;
-        frames.push(await captureFaceSnapshot(video));
-        if (!isCurrent) return;
-
-        setScanStage("front");
-        setScanMessage("Step 3 of 3 — return to center and look straight at the camera.");
-        await wait(faceScanSettleMs.front);
-        if (!isCurrent) return;
-        frames.push(await captureFaceSnapshot(video));
-
-        punchInProgressRef.current = true;
-        setScanStage("verifying");
-        setScanMessage("Verifying your face and movement…");
+        setScanMessage("Uploading selfie and recording attendance...");
         const resolvedLocation = pendingLocation ? await pendingLocation : null;
         if (resolvedLocation?.error) throw resolvedLocation.error;
-        const nextRecord = await attendanceService.punchWithFace(
-          faceChallenge.challengeId,
-          frames,
+        const nextRecord = await attendanceService.punchWithSelfie(
+          selfie,
           resolvedLocation?.value,
         );
         if (!isCurrent) return;
         attendanceSignatureRef.current =
           getAttendanceSignature(nextRecord);
         setRecord(nextRecord);
-        setFaceScanResult("matched");
-        setScanMessage("");
         setLocationConsent(Boolean(nextRecord.locationTrackingConsentAt));
         window.dispatchEvent(new Event("attendance:record-updated"));
+        setScanMessage(
+          nextRecord.punchOutTime
+            ? "Punch-out recorded. Your selfie is pending admin review."
+            : "Punch-in recorded. Your selfie is pending admin review.",
+        );
         showToast(
           nextRecord.punchOutTime
             ? "Punch out recorded."
@@ -468,9 +336,6 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
         stopCamera();
       } catch (scanError) {
         if (isCurrent) {
-          if (hasApiErrorCode(scanError, "FACE_NOT_MATCHED")) {
-            setFaceScanResult("not-matched");
-          }
           setError(extractErrorMessage(scanError));
           stopCamera();
         }
@@ -481,7 +346,7 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
       }
     };
 
-    void scan().catch((scanError) => {
+    void captureAndPunch().catch((scanError) => {
       if (isCurrent) {
         setError(extractErrorMessage(scanError));
         stopCamera();
@@ -496,7 +361,6 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
   }, [
     attendanceMode,
     cameraStream,
-    faceChallenge,
     showToast,
     stopCamera,
   ]);
@@ -528,12 +392,6 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
   const isPunchedIn = Boolean(record?.punchInTime);
   const isPunchedOut = Boolean(record?.punchOutTime);
   const punchActionLabel = isPunchedIn ? "Punch out" : "Punch in";
-  const scanStepIndex =
-    scanStage === "idle"
-      ? -1
-      : scanStage === "verifying"
-        ? faceScanStageOrder.length
-        : faceScanStageOrder.indexOf(scanStage);
 
   return (
     <section className="surface" aria-labelledby="attendance-punch-title">
@@ -572,15 +430,14 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
             <input
               className="mt-1 h-4 w-4 shrink-0 accent-primary-700 dark:accent-primary-400"
               type="checkbox"
-              checked={faceConsent}
-              onChange={(event) => setFaceConsent(event.target.checked)}
+              checked={selfieConsent}
+              onChange={(event) => setSelfieConsent(event.target.checked)}
               disabled={Boolean(cameraStream)}
             />
             <span>
-              I consent to sending temporary camera frames to the backend for
-              AI face-position guidance and liveness verification. Guidance
-              frames are discarded; only the verified punch image is stored
-              privately for 90 days.
+              I consent to capturing and uploading one selfie for attendance.
+              The selfie is stored privately for 90 days and flagged for admin
+              review. Face verification is temporarily disabled.
             </span>
           </label>
         )}
@@ -593,18 +450,16 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
                 onClick={() => void startCamera()}
                 disabled={
                   isLoading ||
+                  isOpeningCamera ||
                   isPunching ||
                   !attendanceMode ||
-                  !faceConsent ||
-                  !faceProfile?.hasFaceProfile ||
-                  !faceProfile.profileImageUrl ||
-                  referencePhotoFailed
+                  !selfieConsent
                 }
               >
-                <ScanFace className="h-4 w-4" aria-hidden="true" />
+                <Camera className="h-4 w-4" aria-hidden="true" />
                 {isPunchedIn
-                  ? "Scan face to punch out"
-                  : "Scan face to punch in"}
+                  ? "Take selfie to punch out"
+                  : "Take selfie to punch in"}
               </Button>
             )}
             {!allowFace && (
@@ -618,45 +473,6 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
                 {isPunchedIn ? "Punch out manually" : "Punch in manually"}
               </Button>
             )}
-          </div>
-        )}
-
-        {allowFace && faceProfile?.hasFaceProfile && !isPunchedOut && (
-          <div className="flex items-center gap-4 rounded-xl border border-primary-100 bg-white/70 p-3 dark:border-night-line dark:bg-night-panel/80">
-            {faceProfile.profileImageUrl && !referencePhotoFailed ? (
-              <LazyImage
-                src={faceProfile.profileImageUrl}
-                alt={`Enrolled face reference for ${employeeIdentity?.name ?? "employee"}`}
-                className="h-20 w-20 shrink-0 rounded-lg border border-primary-200 object-cover dark:border-night-line"
-                onError={() => setReferencePhotoFailed(true)}
-              />
-            ) : (
-              <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-xs text-primary-500 dark:bg-night-raised dark:text-ink-muted">
-                No photo
-              </div>
-            )}
-            <div className="min-w-0">
-              <p className="text-xs font-semibold uppercase tracking-wide text-primary-500 dark:text-ink-muted">
-                Employee being verified
-              </p>
-              <p className="mt-1 truncate font-medium text-primary-900 dark:text-ink">
-                {employeeIdentity?.name ?? "Your employee profile"}
-              </p>
-              {employeeIdentity?.employeeCode && (
-                <p className="text-xs text-primary-500 dark:text-ink-muted">
-                  {employeeIdentity.employeeCode}
-                </p>
-              )}
-              <p className="mt-1 text-xs text-primary-500 dark:text-ink-muted">
-                The live scan is checked against this enrolled photo.
-              </p>
-              {(!faceProfile.profileImageUrl || referencePhotoFailed) && (
-                <p className="mt-1 text-xs font-medium text-rose-700 dark:text-rose-300">
-                  Reference photo unavailable. Ask HR to re-enroll it before
-                  scanning.
-                </p>
-              )}
-            </div>
           </div>
         )}
 
@@ -682,67 +498,8 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
             </label>
           )}
 
-        {allowFace &&
-          !faceProfile?.hasFaceProfile &&
-          !isLoading &&
-          !isPunchedOut && (
-            <p className="rounded-xl bg-primary-50 px-4 py-3 text-sm leading-5 text-primary-600 dark:bg-night-raised dark:text-ink-muted">
-              Face attendance is not enrolled. Ask HR to enroll your face with
-              your consent before recording attendance.
-            </p>
-          )}
-        {faceScanResult && (
-          <p
-            className={`rounded-xl border px-4 py-3 text-sm font-semibold ${
-              faceScanResult === "matched"
-                ? "border-emerald-100 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-950/40 dark:text-emerald-300"
-                : "border-rose-100 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-950/40 dark:text-rose-200"
-            }`}
-            role="status"
-          >
-            {faceScanResult === "matched"
-              ? `YES — ${employeeIdentity?.name ?? "Employee"} matched the enrolled photo. Attendance was recorded.`
-              : `NO — Face did not match ${employeeIdentity?.name ?? "the enrolled employee"}. Attendance was not recorded.`}
-          </p>
-        )}
-
         {cameraStream && (
           <div className="space-y-3">
-            <ol
-              className="flex items-start gap-2"
-              aria-label="Face scan steps"
-            >
-              {faceScanStageOrder.map((stage, index) => {
-                const isDone = index < scanStepIndex;
-                const isActive = index === scanStepIndex;
-                return (
-                  <li
-                    key={stage}
-                    className="flex flex-1 flex-col gap-1.5"
-                    aria-current={isActive ? "step" : undefined}
-                  >
-                    <span
-                      className={`h-1.5 w-full rounded-full transition-colors ${
-                        isDone
-                          ? "bg-emerald-400"
-                          : isActive
-                            ? "bg-primary-600"
-                            : "bg-primary-100 dark:bg-night-raised"
-                      }`}
-                    />
-                    <span
-                      className={`text-center text-[11px] font-medium leading-4 ${
-                        isActive
-                          ? "text-primary-800 dark:text-ink"
-                          : "text-primary-400 dark:text-ink-muted"
-                      }`}
-                    >
-                      {faceScanStageLabels[index]}
-                    </span>
-                  </li>
-                );
-              })}
-            </ol>
             <div className="relative overflow-hidden rounded-2xl bg-gray-950">
               <video
                 ref={videoRef}
@@ -750,14 +507,14 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
                 playsInline
                 muted
                 className="aspect-[3/4] max-h-[60dvh] w-full object-contain"
-                aria-label="Live camera preview for face attendance"
+                aria-label="Live camera preview for selfie attendance"
               />
               <span className="absolute left-3 top-3 inline-flex items-center gap-2 rounded-full bg-black/60 px-3 py-1.5 text-xs font-medium text-white">
                 <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />{" "}
                 Camera active
               </span>
               <span className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-primary-900/70 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur">
-                <ScanFace className="h-3.5 w-3.5" aria-hidden="true" />
+                <Camera className="h-3.5 w-3.5" aria-hidden="true" />
                 {punchActionLabel}
               </span>
             </div>
@@ -765,7 +522,7 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
               className="text-sm text-primary-700 dark:text-ink-soft"
               role="status"
             >
-              {scanMessage || "Position your face in the camera view."}
+              {scanMessage || "Hold still for the automatic selfie."}
             </p>
             <Button
               variant="outline"
@@ -786,8 +543,8 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
           <span>
             {allowFace
               ? attendanceMode === "FACE_WITH_LOCATION"
-                ? "The server checks your signed-in employee profile, face liveness, and a one-use movement prompt. Only the verified punch photo and punch location are linked to the attendance record. Movement updates run across app pages only during the active shift, while location consent is enabled and this app remains open."
-                : "The server checks your signed-in employee profile, face liveness, and a one-use movement prompt. Face verification is required to record employee attendance. One verified scan image is stored privately for 90 days; other camera frames are discarded."
+                ? "Face verification is temporarily disabled. One consented selfie is uploaded as punch evidence and flagged for admin review; it is stored privately for 90 days. Punch location and movement updates are collected only while location consent is enabled and this app remains open."
+                : "Face verification is temporarily disabled. One consented selfie is uploaded as punch evidence and flagged for admin review; it is stored privately for 90 days."
               : "This shared station records manual attendance for the selected employee."}
           </span>
         </div>

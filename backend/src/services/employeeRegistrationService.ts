@@ -14,10 +14,26 @@ export interface EmployeeEducationRecord {
   marksOrGrade: string;
 }
 
-export type EmployeeEducation = Record<
-  "secondary" | "higherSecondary" | "graduation" | "masters",
-  EmployeeEducationRecord
->;
+export interface EmployeeAdditionalEducation extends EmployeeEducationRecord {
+  qualification:
+    | "HIGHER_SECONDARY"
+    | "GRADUATION"
+    | "MASTERS"
+    | "DIPLOMA"
+    | "ITI"
+    | "CERTIFICATE"
+    | "DOCTORATE"
+    | "OTHER";
+  customQualification?: string;
+}
+
+export interface EmployeeEducation {
+  secondary?: EmployeeEducationRecord;
+  higherSecondary?: EmployeeEducationRecord;
+  graduation?: EmployeeEducationRecord;
+  masters?: EmployeeEducationRecord;
+  additional?: EmployeeAdditionalEducation[];
+}
 
 export interface EmployeeBankDetails {
   ifscCode: string;
@@ -32,6 +48,17 @@ export interface EmployeeBankDetails {
 const invalidInput = (message: string): never => {
   throw { statusCode: 400, message };
 };
+
+const employeeEducationQualifications = [
+  "HIGHER_SECONDARY",
+  "GRADUATION",
+  "MASTERS",
+  "DIPLOMA",
+  "ITI",
+  "CERTIFICATE",
+  "DOCTORATE",
+  "OTHER",
+] as const;
 
 const getEncryptionKey = () => {
   const encoded = process.env.EMPLOYEE_PII_ENCRYPTION_KEY?.trim();
@@ -77,7 +104,11 @@ const readIdentityField = (
   if (typeof raw !== "string") {
     return invalidInput(`${label} must be a text value`);
   }
-  return raw.trim();
+  const normalized = raw.trim();
+  if (required && !normalized) {
+    invalidInput(`${label} is required`);
+  }
+  return normalized;
 };
 
 const readEducation = (
@@ -90,28 +121,45 @@ const readEducation = (
     ["graduation", "Graduation"],
     ["masters", "Masters"],
   ] as const;
-  if (value !== undefined && value !== null && typeof value !== "object") {
+  if (
+    value !== undefined &&
+    value !== null &&
+    (typeof value !== "object" || Array.isArray(value))
+  ) {
     invalidInput("Education details must be an object");
   }
   const source = (value ?? {}) as Record<string, unknown>;
-  const hasAnyValue = levels.some(([key]) => {
-    const record = source[key];
-    return (
-      record &&
-      typeof record === "object" &&
-      Object.values(record).some((field) => field !== undefined && field !== "")
-    );
-  });
-  if (!required && !hasAnyValue) return undefined;
-
   const currentYear = new Date().getFullYear();
-  const education = {} as EmployeeEducation;
-  for (const [key, label] of levels) {
-    const record = source[key];
-    if (!record || typeof record !== "object" || Array.isArray(record)) {
-      invalidInput(`${label} education details are required`);
+  const education: EmployeeEducation = {};
+  const hasAdditionalInput = source.additional !== undefined;
+  if (hasAdditionalInput && !Array.isArray(source.additional)) {
+    invalidInput("Additional education details must be a list");
+  }
+  const additionalInput = (source.additional ?? []) as unknown[];
+  if (additionalInput.length > 10) {
+    invalidInput("At most 10 additional education records are allowed");
+  }
+
+  const parseRecord = (
+    record: unknown,
+    label: string,
+    recordRequired: boolean,
+  ): EmployeeEducationRecord | undefined => {
+    if (record === undefined || record === null || record === "") {
+      if (recordRequired) invalidInput(`${label} education details are required`);
+      return undefined;
+    }
+    if (typeof record !== "object" || Array.isArray(record)) {
+      invalidInput(`${label} education details must be an object`);
     }
     const fields = record as Record<string, unknown>;
+    const hasRecordValues = [
+      fields.institution,
+      fields.boardOrUniversity,
+      fields.passingYear,
+      fields.marksOrGrade,
+    ].some((field) => field !== undefined && field !== null && field !== "");
+    if (!hasRecordValues && !recordRequired) return undefined;
     const institution = readIdentityField(
       fields,
       "institution",
@@ -135,7 +183,9 @@ const readEducation = (
     }
     const passingYear = Number(yearText);
     if (passingYear < 1900 || passingYear > currentYear) {
-      invalidInput(`${label} passing year must be between 1900 and ${currentYear}`);
+      invalidInput(
+        `${label} passing year must be between 1900 and ${currentYear}`,
+      );
     }
     const marksOrGrade = readIdentityField(
       fields,
@@ -144,18 +194,59 @@ const readEducation = (
       true,
     );
     if (institution.length > 160 || boardOrUniversity.length > 160) {
-      invalidInput(`${label} institution and board / university must be 160 characters or fewer`);
+      invalidInput(
+        `${label} institution and board / university must be 160 characters or fewer`,
+      );
     }
     if (marksOrGrade.length > 32) {
       invalidInput(`${label} marks / CGPA must be 32 characters or fewer`);
     }
-    education[key] = {
-      institution,
-      boardOrUniversity,
-      passingYear,
-      marksOrGrade,
-    };
+    return { institution, boardOrUniversity, passingYear, marksOrGrade };
+  };
+
+  for (const [key, label] of levels) {
+    const record = parseRecord(source[key], label, required && key === "secondary");
+    if (record) education[key] = record;
   }
+
+  education.additional = additionalInput.map((entry, index) => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+      invalidInput(`Additional education ${index + 1} must be an object`);
+    }
+    const fields = entry as Record<string, unknown>;
+    const qualification = employeeEducationQualifications.find(
+      (option) => option === fields.qualification,
+    );
+    if (!qualification) {
+      invalidInput(`Additional education ${index + 1} has an invalid qualification`);
+    }
+    const customQualification = readIdentityField(
+      fields,
+      "customQualification",
+      `Additional education ${index + 1} qualification`,
+      qualification === "OTHER",
+    );
+    if (customQualification.length > 120) {
+      invalidInput("Custom qualification must be 120 characters or fewer");
+    }
+    const record = parseRecord(entry, `Additional education ${index + 1}`, true);
+    if (!record) {
+      invalidInput(`Additional education ${index + 1} is incomplete`);
+    }
+    return {
+      ...record,
+      qualification,
+      ...(customQualification && { customQualification }),
+    };
+  });
+
+  const hasEducation =
+    Object.keys(education).some((key) => key !== "additional") ||
+    education.additional.length > 0;
+  if (required && !education.secondary) {
+    invalidInput("Secondary education details are required");
+  }
+  if (!required && !hasEducation) return undefined;
   return education;
 };
 

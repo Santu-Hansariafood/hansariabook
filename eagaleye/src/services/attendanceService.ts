@@ -133,6 +133,29 @@ export const attendanceService = {
     return (await api.post("/api/attendance/face-punch", formData)).data
       .data as AttendanceRecord;
   },
+  punchWithSelfie: async (
+    selfie: Blob,
+    location?: GeoLocation,
+  ): Promise<AttendanceRecord> => {
+    const formData = new FormData();
+    formData.append("consent", "true");
+    formData.append("selfie", selfie, "attendance-selfie.jpg");
+    if (location) {
+      formData.append("location", JSON.stringify(location));
+      formData.append("locationConsent", "true");
+    }
+    return (await api.post("/api/attendance/selfie-punch", formData)).data
+      .data as AttendanceRecord;
+  },
+  reviewSelfie: async (
+    id: string,
+    punchSide: "punchIn" | "punchOut",
+  ): Promise<AttendanceRecord> =>
+    (
+      await api.patch(`/api/attendance/${id}/selfie-review`, {
+        punchSide,
+      })
+    ).data.data as AttendanceRecord,
   createFaceChallenge: async (): Promise<FaceAttendanceChallenge> => {
     return (await api.post("/api/attendance/face-challenge")).data
       .data as FaceAttendanceChallenge;

@@ -33,6 +33,7 @@ import {
   normalizeEmployeeEmail,
   prepareEmployeePrivateData,
 } from "../services/employeeRegistrationService";
+import type { EmployeeEducation } from "../services/employeeRegistrationService";
 import { lookupIfsc } from "../services/ifscLookupService";
 import {
   employeeFieldRegex,
@@ -1234,7 +1235,7 @@ export const updateEmployee = async (req, res) => {
     _id: req.params.id,
     tenantId: req.user.tenantId,
   }).select(
-    "branchId departmentId designationId reportingManagerId shiftId ifscCode profilePhoto",
+    "branchId departmentId designationId reportingManagerId shiftId ifscCode profilePhoto +education",
   );
   if (!currentEmployee) {
     throw { statusCode: 404, message: "Employee not found" };
@@ -1265,6 +1266,19 @@ export const updateEmployee = async (req, res) => {
     };
   }
   const privateData = prepareEmployeePrivateData(req.body, false);
+  const currentEducation = currentEmployee.get("education") as
+    | EmployeeEducation
+    | undefined;
+  const educationUpdate = privateData.education
+    ? {
+        ...currentEducation,
+        ...privateData.education,
+        additional: [
+          ...(currentEducation?.additional ?? []),
+          ...(privateData.education.additional ?? []),
+        ],
+      }
+    : undefined;
   const bankDetails =
     privateData.ifscCode &&
     privateData.ifscCode !== currentEmployee.ifscCode?.toUpperCase()
@@ -1368,6 +1382,7 @@ export const updateEmployee = async (req, res) => {
     ...(normalizedMobile !== undefined && { mobile: normalizedMobile }),
     ...(normalizedEmail && { email: normalizedEmail }),
     ...privateData,
+    ...(educationUpdate && { education: educationUpdate }),
     ...(bankDetails && { bankDetails }),
     ...(dateOfBirth && { dateOfBirth }),
     ...(gender && { gender }),
