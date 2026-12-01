@@ -30,6 +30,7 @@ import EmployeeEmailSignature from "../../components/employee/EmployeeEmailSigna
 import DataTable, {
   type DataTableColumn,
 } from "../../components/ui/DataTable";
+import LazyImage from "../../components/ui/LazyImage";
 import {
   CheckboxField,
   InputField,
@@ -2135,7 +2136,7 @@ const EmployeeList = () => {
                 <div className="flex items-center gap-3 rounded-xl border border-primary-100 bg-white/70 p-3 dark:border-night-line dark:bg-night-panel/80">
                   {(facePhotoPreviewUrl || faceProfileImageUrl) !==
                   failedFacePhotoUrl ? (
-                    <img
+                    <LazyImage
                       src={facePhotoPreviewUrl ?? faceProfileImageUrl ?? ""}
                       alt={`Face reference for ${form.name || "employee"}`}
                       className="h-20 w-20 shrink-0 rounded-lg border border-primary-200 object-cover dark:border-night-line"

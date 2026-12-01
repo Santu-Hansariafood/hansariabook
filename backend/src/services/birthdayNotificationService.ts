@@ -1,4 +1,6 @@
 import Employee from "../models/Employee";
+import { renderBrandedEmail } from "../utils/emailLayout";
+import { escapeHtml } from "../utils/html";
 import { sendEmail } from "./emailService";
 
 const reportTimeZone = "Asia/Kolkata";
@@ -9,14 +11,6 @@ const getMonthAndDay = (date: Date) =>
     month: "2-digit",
     day: "2-digit",
   }).format(date);
-
-const escapeHtml = (value: string) =>
-  value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
 
 export const sendTodayBirthdayNotifications = async () => {
   const employees = await Employee.find({
@@ -60,7 +54,17 @@ export const sendTodayBirthdayNotifications = async () => {
           to: recipient.email.trim(),
           subject: "Team birthdays today - Hansaria Book",
           text: `Good morning ${recipient.name},\n\nToday we celebrate:\n${plainNames}\n\nWishing them a wonderful birthday!\n\nHansaria Book`,
-          html: `<p>Good morning ${escapeHtml(recipient.name)},</p><p>Today we celebrate:</p><ul>${htmlNames}</ul><p>Wishing them a wonderful birthday!</p><p>Hansaria Book</p>`,
+          html: renderBrandedEmail({
+            eyebrow: "Team celebration",
+            heading: "Birthdays today",
+            preheader: `Today we celebrate ${birthdays.join(", ")}`,
+            bodyHtml: [
+              `<p style="margin:0 0 14px">Good morning ${escapeHtml(recipient.name)}, today we celebrate:</p>`,
+              `<ul style="margin:0 0 14px;padding-left:20px;line-height:1.7">${htmlNames}</ul>`,
+              `<p style="margin:0">Wishing them a wonderful birthday!</p>`,
+            ].join(""),
+            footerHtml: "Hansaria Book",
+          }),
         });
         sent += 1;
       } catch (error) {

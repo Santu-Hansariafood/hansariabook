@@ -61,13 +61,13 @@ const DataTable = <T,>({
           className={`w-full ${minWidthClassName} text-left text-sm`}
           aria-busy={loading}
         >
-          <thead className="bg-primary-50 text-xs uppercase text-primary-500 dark:bg-night-raised dark:text-ink-muted">
+          <thead className="bg-primary-50/80 text-[11px] uppercase tracking-[0.08em] text-primary-500 dark:bg-night-raised/80 dark:text-ink-muted">
             <tr>
               {columns.map((column) => (
                 <th
                   key={column.id}
                   scope="col"
-                  className={`px-5 py-3 font-medium ${column.headerClassName ?? ""}`}
+                  className={`px-5 py-3 font-semibold ${column.headerClassName ?? ""}`}
                 >
                   {column.header}
                 </th>
@@ -94,7 +94,10 @@ const DataTable = <T,>({
               </tr>
             ) : (
               data.map((row) => (
-                <tr key={rowKey(row)}>
+                <tr
+                  key={rowKey(row)}
+                  className="transition-colors duration-150 hover:bg-primary-50/60 dark:hover:bg-night-raised/50"
+                >
                   {columns.map((column) => (
                     <td
                       key={column.id}

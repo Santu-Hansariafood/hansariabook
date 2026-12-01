@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { IdCard, Printer, Upload, UserRound, X } from "lucide-react";
 import JsBarcode from "jsbarcode";
 import Button from "../ui/Button";
+import LazyImage from "../ui/LazyImage";
 import {
   companyBrandingService,
   type CompanyBranding,
@@ -263,9 +264,10 @@ const EmployeeIdCard = ({
               >
                 <div className="flex h-[12mm] items-center gap-2 bg-primary-900 px-[3mm] text-white">
                   {branding.logoUrl && !logoUnavailable ? (
-                    <img
+                    <LazyImage
                       src={branding.logoUrl}
-                      alt=""
+                      alt={`${branding.name} logo`}
+                      loading="eager"
                       className="h-[8mm] w-[8mm] rounded bg-white object-contain p-0.5"
                       onError={() => setLogoUnavailable(true)}
                     />
@@ -305,10 +307,11 @@ const EmployeeIdCard = ({
                   </div>
                   <div className="h-[25mm] w-[19mm] shrink-0 overflow-hidden rounded border border-slate-300 bg-slate-100">
                     {photoUrl && !photoUnavailable ? (
-                      <img
+                      <LazyImage
                         data-id-card-photo
                         src={photoUrl}
                         alt={`${employee.name} employee photo`}
+                        loading="eager"
                         className="h-full w-full object-cover"
                         onError={() => setPhotoUnavailable(true)}
                       />

@@ -19,17 +19,74 @@
     @apply bg-canvas font-body text-primary-900 antialiased dark:bg-night dark:text-ink;
     background-image:
       radial-gradient(
-        1200px 500px at 8% -10%,
-        rgba(6, 182, 212, 0.12),
-        transparent 55%
+        1100px 520px at 6% -12%,
+        rgba(29, 78, 216, 0.07),
+        transparent 58%
       ),
       radial-gradient(
-        900px 420px at 100% 0%,
-        rgba(24, 55, 82, 0.08),
-        transparent 50%
+        900px 460px at 100% 0%,
+        rgba(15, 16, 20, 0.05),
+        transparent 52%
       );
+    background-attachment: fixed;
     text-rendering: optimizeLegibility;
     min-height: 100dvh;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    body {
+      background-image:
+        radial-gradient(
+          1100px 540px at 6% -14%,
+          rgba(59, 99, 240, 0.14),
+          transparent 60%
+        ),
+        radial-gradient(
+          900px 480px at 100% 0%,
+          rgba(244, 241, 234, 0.05),
+          transparent 55%
+        );
+    }
+  }
+
+  /* Refined, unobtrusive scrollbars for the web experience */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(27, 29, 34, 0.28) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: rgba(27, 29, 34, 0.24);
+    border: 3px solid transparent;
+    background-clip: content-box;
+    border-radius: 9999px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(27, 29, 34, 0.4);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    * {
+      scrollbar-color: rgba(244, 241, 234, 0.24) transparent;
+    }
+
+    *::-webkit-scrollbar-thumb {
+      background-color: rgba(244, 241, 234, 0.22);
+    }
+
+    *::-webkit-scrollbar-thumb:hover {
+      background-color: rgba(244, 241, 234, 0.38);
+    }
   }
 
   input[type="number"] {
@@ -43,27 +100,11 @@
     margin: 0;
   }
 
-  @media (prefers-color-scheme: dark) {
-    body {
-      background-image:
-        radial-gradient(
-          1100px 520px at 6% -12%,
-          rgba(6, 182, 212, 0.08),
-          transparent 60%
-        ),
-        radial-gradient(
-          900px 460px at 100% 0%,
-          rgba(96, 165, 250, 0.07),
-          transparent 55%
-        );
-    }
-  }
-
   h1,
   h2,
   h3,
   h4 {
-    @apply font-heading tracking-tight text-primary-900 dark:text-ink;
+    @apply font-heading tracking-tight text-primary-950 dark:text-ink;
     text-wrap: balance;
   }
 
@@ -85,18 +126,18 @@
 
   @media (prefers-color-scheme: dark) {
     ::selection {
-      @apply bg-secondary-400/40 text-ink;
+      @apply bg-secondary-500/45 text-ink;
     }
   }
 }
 
 @layer components {
   .page-kicker {
-    @apply text-[11px] font-semibold uppercase tracking-[0.22em] text-secondary-700 dark:text-secondary-300;
+    @apply text-[11px] font-semibold uppercase tracking-[0.28em] text-secondary-700 dark:text-secondary-300;
   }
 
   .page-title {
-    @apply mt-1 font-heading text-3xl font-semibold text-primary-900 dark:text-ink sm:text-4xl;
+    @apply mt-1 font-heading text-3xl font-semibold text-primary-950 dark:text-ink sm:text-4xl;
     text-wrap: balance;
   }
 
@@ -105,15 +146,15 @@
   }
 
   .surface {
-    @apply overflow-hidden rounded-card border border-primary-900/10 bg-white/80 shadow-lift backdrop-blur-md transition duration-300 dark:border-night-line dark:bg-night-panel/80 dark:shadow-none;
+    @apply overflow-hidden rounded-card border border-primary-950/[0.08] bg-white/85 shadow-lift backdrop-blur-xl transition duration-300 dark:border-night-line dark:bg-night-panel/85 dark:shadow-none;
   }
 
   .input-card {
-    @apply rounded-card border border-primary-900/10 bg-white/90 p-5 shadow-lift backdrop-blur-md transition duration-300 hover:-translate-y-0.5 hover:border-secondary-300/80 hover:shadow-soft dark:border-night-line dark:bg-night-panel/90 dark:hover:border-secondary-500/60 dark:hover:shadow-none sm:p-6;
+    @apply rounded-card border border-primary-950/[0.08] bg-white/90 p-5 shadow-soft backdrop-blur-xl transition duration-300 hover:-translate-y-0.5 hover:border-secondary-300 hover:shadow-soft dark:border-night-line dark:bg-night-panel/90 dark:hover:border-secondary-500/60 dark:hover:shadow-none sm:p-6;
   }
 
   .field {
-    @apply mt-1.5 block min-h-11 w-full appearance-none rounded-xl border border-primary-200 bg-white px-3.5 py-2.5 text-sm text-primary-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.7)] outline-none transition duration-200 placeholder:text-primary-500 hover:border-secondary-300 focus:border-secondary-400 focus:bg-white focus:ring-2 focus:ring-secondary-200 disabled:cursor-not-allowed disabled:bg-primary-50 disabled:text-primary-400 dark:border-night-line dark:bg-night-raised dark:text-ink dark:shadow-none dark:placeholder:text-ink-faint dark:hover:border-secondary-500/70 dark:focus:border-secondary-400 dark:focus:bg-night-raised dark:focus:ring-secondary-400/25 dark:disabled:bg-night-panel dark:disabled:text-ink-faint;
+    @apply mt-1.5 block min-h-11 w-full appearance-none rounded-xl border border-primary-200 bg-white px-3.5 py-2.5 text-sm text-primary-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.7)] outline-none transition duration-200 placeholder:text-primary-400 hover:border-secondary-300 focus:border-secondary-500 focus:bg-white focus:ring-2 focus:ring-secondary-200 disabled:cursor-not-allowed disabled:bg-primary-50 disabled:text-primary-400 dark:border-night-line dark:bg-night-raised dark:text-ink dark:shadow-none dark:placeholder:text-ink-faint dark:hover:border-secondary-500/70 dark:focus:border-secondary-400 dark:focus:bg-night-raised dark:focus:ring-secondary-400/30 dark:disabled:bg-night-panel dark:disabled:text-ink-faint;
   }
 
   .check {
@@ -125,7 +166,7 @@
   }
 
   .modal-backdrop {
-    @apply fixed inset-0 z-40 flex animate-fade-in items-end justify-center bg-gray-950/50 backdrop-blur-sm sm:items-center sm:p-4;
+    @apply fixed inset-0 z-40 flex animate-fade-in items-end justify-center bg-primary-950/60 backdrop-blur-sm sm:items-center sm:p-4;
   }
 
   .modal-panel {
@@ -153,22 +194,22 @@
 }
 
 .ambient-orb-cyan {
-  background: rgba(6, 182, 212, 0.2);
+  background: rgba(29, 78, 216, 0.16);
   animation-delay: -4s;
 }
 
 .ambient-orb-blue {
-  background: rgba(59, 130, 246, 0.12);
+  background: rgba(15, 16, 20, 0.08);
   animation-delay: -10s;
 }
 
 @media (prefers-color-scheme: dark) {
   .ambient-orb-cyan {
-    background: rgba(6, 182, 212, 0.12);
+    background: rgba(59, 99, 240, 0.2);
   }
 
   .ambient-orb-blue {
-    background: rgba(96, 165, 250, 0.08);
+    background: rgba(244, 241, 234, 0.06);
   }
 }
 

@@ -68,15 +68,27 @@ const BottomNav = () => {
               to={item.path}
               end={item.end}
               className={({ isActive }) =>
-                `flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-medium tracking-wide transition-colors duration-200 active:scale-95 ${
+                `group flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-medium tracking-wide transition-colors duration-200 active:scale-95 ${
                   isActive
-                    ? "text-secondary-300"
+                    ? "text-white"
                     : "text-primary-200/70 hover:text-primary-100"
                 }`
               }
             >
-              <item.icon className="h-5 w-5" aria-hidden="true" />
-              {item.title}
+              {({ isActive }) => (
+                <>
+                  <span
+                    className={`flex h-7 w-11 items-center justify-center rounded-full transition-colors duration-200 ${
+                      isActive
+                        ? "bg-secondary-600 text-white shadow-glow"
+                        : "group-hover:bg-white/10"
+                    }`}
+                  >
+                    <item.icon className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  {item.title}
+                </>
+              )}
             </NavLink>
           </li>
         ))}

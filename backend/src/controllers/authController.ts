@@ -12,6 +12,7 @@ import {
 } from "../services/authSessionService";
 import { provisionEmployeeLoginByEmail } from "../services/employeeAccountService";
 import { sendEmail } from "../services/emailService";
+import { renderBrandedEmail, emailTheme } from "../utils/emailLayout";
 import { getAdminManagedTenantIds } from "../utils/adminTenantAccess";
 import { isValidEmailAddress } from "../utils/employeeFieldValidation";
 import { normalizeHrTenantIds } from "../utils/hrTenantAssignments";
@@ -76,7 +77,19 @@ const sendOtpEmail = async (email, code) => {
     to: email,
     subject: "Your Hansaria Book sign-in code",
     text: `Your Hansaria Book sign-in code is ${code}. It expires in five minutes and can be used once.`,
-    html: `<p>Your Hansaria Book sign-in code is:</p><p style="font-size:24px;font-weight:bold;letter-spacing:4px">${code}</p><p>It expires in five minutes and can be used once.</p>`,
+    html: renderBrandedEmail({
+      eyebrow: "Secure sign-in",
+      heading: "Your sign-in code",
+      preheader: `Your Hansaria Book sign-in code is ${code}`,
+      bodyHtml: [
+        `<p style="margin:0 0 18px">Enter the code below to finish signing in to Hansaria Book.</p>`,
+        `<div style="margin:0 0 18px;padding:18px 20px;background:${emailTheme.sapphireSoft};border:1px solid ${emailTheme.sapphireLine};border-radius:12px;text-align:center">`,
+        `<div style="font-family:${emailTheme.fontHeading};font-size:34px;font-weight:600;letter-spacing:10px;color:${emailTheme.ink}">${code}</div>`,
+        `</div>`,
+        `<p style="margin:0">This code expires in five minutes and can be used once. If you did not request it, you can safely ignore this email.</p>`,
+      ].join(""),
+      footerHtml: "For your security, never share this code with anyone.",
+    }),
   });
 };
 

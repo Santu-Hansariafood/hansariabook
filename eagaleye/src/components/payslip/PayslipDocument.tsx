@@ -1,5 +1,6 @@
 import { motion } from "framer-motion";
 import { Building2, CalendarDays, FileText, Wallet } from "lucide-react";
+import LazyImage from "../ui/LazyImage";
 import type { Payslip, PayslipTemplate } from "../../types";
 
 interface PayslipDocumentProps {
@@ -141,7 +142,7 @@ const PayslipDocument = ({
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-1">
             {template.logoUrl ? (
-              <img
+              <LazyImage
                 src={template.logoUrl}
                 alt={`${template.companyName} logo`}
                 className="h-full w-full object-contain"

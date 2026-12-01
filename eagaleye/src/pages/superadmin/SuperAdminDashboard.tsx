@@ -24,6 +24,7 @@ import {
   TextareaField,
 } from "../../components/ui/Field";
 import Spinner from "../../components/ui/Spinner";
+import LazyImage from "../../components/ui/LazyImage";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
 import { api } from "../../services/api";
@@ -556,7 +557,7 @@ const SuperAdminDashboard = () => {
                       <div className="flex min-w-0 items-center gap-3">
                         <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-primary-100 bg-white p-2 dark:border-night-line dark:bg-night-panel">
                           {tenant.logoUrl ? (
-                            <img
+                            <LazyImage
                               src={tenant.logoUrl}
                               alt={`${tenant.name} logo`}
                               className="h-full w-full object-contain"

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { CalendarDays, Plus, Trash2, X } from "lucide-react";
 import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
@@ -36,6 +36,13 @@ const Holidays = () => {
   const [deletingId, setDeletingId] = useState("");
   const [error, setError] = useState("");
 
+  // Saved holiday dates are shown and locked in the picker so the same day
+  // cannot be added twice.
+  const holidayDates = useMemo(
+    () => holidays.map((holiday) => holiday.date.slice(0, 10)),
+    [holidays],
+  );
+
   const loadHolidays = async () => {
     setLoading(true);
     setError("");
@@ -60,6 +67,10 @@ const Holidays = () => {
     event.preventDefault();
     if (!draft.date) {
       setError("Pick a date for the holiday.");
+      return;
+    }
+    if (holidayDates.includes(draft.date)) {
+      setError("That date is already a company holiday.");
       return;
     }
     setSavingHolidayId(draft.id);
@@ -218,6 +229,7 @@ const Holidays = () => {
                       updateHolidayDraft(draft.id, "date", nextDate)
                     }
                     holidays={holidays}
+                    disabledDates={holidayDates}
                     required
                   />
                   <Button

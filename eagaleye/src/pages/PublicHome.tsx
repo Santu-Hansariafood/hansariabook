@@ -69,7 +69,7 @@ const PublicHome = () => (
       <section className="mx-auto grid max-w-7xl items-center gap-12 px-4 pb-20 pt-10 sm:px-8 sm:pb-24 sm:pt-14 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16">
         <div className="text-center lg:text-left">
           <p className="page-kicker">Workforce operations, made clear</p>
-          <h1 className="mt-4 font-heading text-4xl font-semibold leading-tight tracking-tight text-primary-950 dark:text-ink sm:text-5xl lg:text-6xl">
+          <h1 className="mt-4 font-heading text-[2.75rem] font-semibold leading-[1.05] tracking-tight text-primary-950 dark:text-ink sm:text-6xl lg:text-7xl">
             Employee attendance and people operations, together.
           </h1>
           <p className="mx-auto mt-6 max-w-2xl text-base leading-7 text-primary-600 dark:text-ink-muted sm:text-lg lg:mx-0">
@@ -92,13 +92,25 @@ const PublicHome = () => (
               Explore features
             </a>
           </div>
-          <p className="mt-5 text-xs leading-5 text-primary-500 dark:text-ink-muted">
-            A connected workspace for employees, HR teams, and administrators.
-          </p>
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-primary-500 dark:text-ink-muted lg:justify-start">
+            {["Attendance", "Leave", "Overtime", "Payroll"].map(
+              (label, index) => (
+                <span key={label} className="inline-flex items-center gap-3">
+                  {index > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="h-1 w-1 rounded-full bg-secondary-500/70"
+                    />
+                  )}
+                  {label}
+                </span>
+              ),
+            )}
+          </div>
         </div>
 
         <div className="mx-auto w-full max-w-xl">
-          <div className="rounded-3xl border border-primary-900/10 bg-white/85 p-5 shadow-lift backdrop-blur-md dark:border-night-line dark:bg-night-panel/90 sm:p-7">
+          <div className="rounded-3xl border border-primary-950/[0.08] bg-white/85 p-5 shadow-lift backdrop-blur-md dark:border-night-line dark:bg-night-panel/90 sm:p-7">
             <div className="flex items-start justify-between gap-4 border-b border-primary-100 pb-5 dark:border-night-line">
               <div>
                 <p className="page-kicker">One connected workspace</p>
@@ -137,7 +149,7 @@ const PublicHome = () => (
 
       <section
         id="features"
-        className="border-y border-primary-900/10 bg-white/45 py-16 dark:border-night-line dark:bg-night-panel/35 sm:py-20"
+        className="border-y border-primary-950/[0.08] bg-white/45 py-16 dark:border-night-line dark:bg-night-panel/35 sm:py-20"
       >
         <div className="mx-auto max-w-7xl px-4 sm:px-8">
           <div className="mx-auto max-w-2xl text-center">
@@ -151,15 +163,20 @@ const PublicHome = () => (
             </p>
           </div>
           <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {features.map(({ icon: Icon, title, description }) => (
+            {features.map(({ icon: Icon, title, description }, index) => (
               <article
                 key={title}
-                className="rounded-2xl border border-primary-900/10 bg-white/80 p-5 shadow-soft dark:border-night-line dark:bg-night-panel/80 dark:shadow-none"
+                className="group relative rounded-2xl border border-primary-950/[0.08] bg-white/80 p-5 shadow-soft transition duration-300 hover:-translate-y-0.5 hover:border-secondary-300 hover:shadow-lift dark:border-night-line dark:bg-night-panel/80 dark:shadow-none dark:hover:border-secondary-500/60"
               >
-                <span className="inline-flex rounded-xl bg-secondary-50 p-3 text-secondary-700 dark:bg-secondary-400/10 dark:text-secondary-300">
-                  <Icon className="h-5 w-5" aria-hidden="true" />
-                </span>
-                <h3 className="mt-4 font-heading text-xl font-semibold text-primary-900 dark:text-ink">
+                <div className="flex items-start justify-between gap-3">
+                  <span className="inline-flex rounded-xl bg-secondary-50 p-3 text-secondary-700 dark:bg-secondary-400/10 dark:text-secondary-300">
+                    <Icon className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <span className="font-heading text-2xl font-semibold leading-none text-primary-200 dark:text-night-line">
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
+                </div>
+                <h3 className="mt-4 font-heading text-xl font-semibold text-primary-950 dark:text-ink">
                   {title}
                 </h3>
                 <p className="mt-2 text-sm leading-6 text-primary-600 dark:text-ink-muted">
@@ -172,7 +189,7 @@ const PublicHome = () => (
       </section>
 
       <section className="mx-auto max-w-7xl px-4 py-16 sm:px-8 sm:py-20">
-        <div className="flex flex-col items-center justify-between gap-6 rounded-3xl bg-primary-950 px-6 py-10 text-center text-white shadow-lift sm:px-10 lg:flex-row lg:text-left">
+        <div className="relative flex flex-col items-center justify-between gap-6 overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-primary-950 via-primary-950 to-secondary-950 px-6 py-10 text-center text-white shadow-soft sm:px-10 lg:flex-row lg:text-left">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-secondary-300">
               Hansaria Book
@@ -196,7 +213,7 @@ const PublicHome = () => (
       </section>
     </main>
 
-    <footer className="relative border-t border-primary-900/10 dark:border-night-line">
+    <footer className="relative border-t border-primary-950/[0.08] dark:border-night-line">
       <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 py-6 text-center sm:flex-row sm:px-8 sm:text-left">
         <BrandMark tone="light" compact />
         <p className="text-xs text-primary-500 dark:text-ink-muted">

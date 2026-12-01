@@ -14,13 +14,13 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    "bg-primary-900 text-secondary-100 shadow-lift hover:bg-primary-800 hover:shadow-soft disabled:bg-primary-100 disabled:text-primary-400 disabled:shadow-none dark:bg-primary-500 dark:text-white dark:hover:bg-primary-400 dark:disabled:bg-night-panel dark:disabled:text-ink-faint",
+    "bg-primary-950 text-white shadow-lift hover:bg-primary-800 hover:shadow-soft disabled:bg-primary-100 disabled:text-primary-400 disabled:shadow-none dark:bg-secondary-500 dark:text-white dark:hover:bg-secondary-400 dark:disabled:bg-night-panel dark:disabled:text-ink-faint",
   secondary:
-    "bg-secondary text-primary-950 shadow-lift hover:bg-secondary-dark hover:shadow-soft disabled:bg-primary-100 disabled:text-primary-400 disabled:shadow-none dark:hover:bg-secondary-300 dark:disabled:bg-night-panel dark:disabled:text-ink-faint",
+    "bg-secondary-600 text-white shadow-lift hover:bg-secondary-700 hover:shadow-soft disabled:bg-primary-100 disabled:text-primary-400 disabled:shadow-none dark:bg-secondary-500 dark:text-white dark:hover:bg-secondary-400 dark:disabled:bg-night-panel dark:disabled:text-ink-faint",
   outline:
     "border border-primary-200 bg-white/80 text-primary-800 hover:border-secondary-400 hover:bg-secondary-50 disabled:border-primary-100 disabled:bg-white/50 disabled:text-primary-300 dark:border-night-line dark:bg-night-panel/80 dark:text-ink-soft dark:hover:border-secondary-400 dark:hover:bg-night-raised dark:disabled:border-night-line dark:disabled:bg-night-panel/50 dark:disabled:text-ink-faint",
   ghost:
-    "text-primary-600 hover:bg-white/90 hover:text-primary-900 disabled:text-primary-300 dark:text-ink-muted dark:hover:bg-white/10 dark:hover:text-ink dark:disabled:text-ink-faint",
+    "text-primary-600 hover:bg-primary-950/[0.06] hover:text-primary-900 disabled:text-primary-300 dark:text-ink-muted dark:hover:bg-white/10 dark:hover:text-ink dark:disabled:text-ink-faint",
   danger:
     "bg-rose-700 text-white shadow-lift hover:bg-rose-800 disabled:bg-primary-100 disabled:text-primary-400 disabled:shadow-none dark:bg-rose-600 dark:hover:bg-rose-500 dark:disabled:bg-night-panel dark:disabled:text-ink-faint",
 };

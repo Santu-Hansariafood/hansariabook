@@ -3,6 +3,8 @@ import AssetItem from "../models/AssetItem";
 import AssetRequest from "../models/AssetRequest";
 import Employee from "../models/Employee";
 import { sendEmail } from "../services/emailService";
+import { renderBrandedEmail, renderDetailRows } from "../utils/emailLayout";
+import { escapeHtml } from "../utils/html";
 import {
   readAssetName,
   readAssetRequestInput,
@@ -54,6 +56,21 @@ const createAssignmentEmail = (asset, employee) => ({
     "Regards,",
     "HR",
   ].join("\n"),
+  html: renderBrandedEmail({
+    eyebrow: "Asset assigned",
+    heading: asset.assetName,
+    preheader: `${asset.assetName} has been assigned to you`,
+    bodyHtml: [
+      `<p style="margin:0">Hello ${escapeHtml(employee.name)}, the following asset has been assigned to you.</p>`,
+      renderDetailRows([
+        { label: "Asset", value: asset.assetName },
+        { label: "Asset tag", value: asset.assetTag },
+        { label: "Issue date", value: formatIssueDate(asset.issuedAt) },
+      ]),
+      `<p style="margin:18px 0 0">Please reach out to HR if any detail looks incorrect.</p>`,
+    ].join(""),
+    footerHtml: "Hansaria Book · HR Team",
+  }),
 });
 
 const createAssignmentEmailPreview = (asset, employee) => ({

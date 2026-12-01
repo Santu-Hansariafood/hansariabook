@@ -37,6 +37,8 @@ interface DatePickerProps {
   required?: boolean;
   /** Days to mark as holidays on the calendar. */
   holidays?: DatePickerHoliday[];
+  /** Dates that cannot be selected (ISO `YYYY-MM-DD`), e.g. holidays already saved. */
+  disabledDates?: string[];
   className?: string;
   wrapperClassName?: string;
 }
@@ -106,6 +108,7 @@ const DatePicker = ({
   disabled = false,
   required = false,
   holidays,
+  disabledDates,
   className = "",
   wrapperClassName = "",
 }: DatePickerProps) => {
@@ -137,6 +140,11 @@ const DatePicker = ({
     });
     return map;
   }, [holidays]);
+
+  const disabledDateSet = useMemo(
+    () => new Set((disabledDates ?? []).map((date) => date.slice(0, 10))),
+    [disabledDates],
+  );
 
   const monthHolidays = useMemo(() => {
     const prefix = `${viewYear}-${pad2(viewMonth + 1)}-`;
@@ -215,6 +223,7 @@ const DatePicker = ({
   };
 
   const isDisabledDay = (iso: string) =>
+    disabledDateSet.has(iso) ||
     Boolean((min && iso < min) || (max && iso > max));
 
   const selectDay = (day: number) => {
@@ -330,23 +339,33 @@ const DatePicker = ({
                 const isSelected = value === iso;
                 const isToday = iso === today;
                 const isDisabled = isDisabledDay(iso);
+                const isBlockedHoliday = isHoliday && isDisabled;
                 return (
                   <button
                     key={iso}
                     type="button"
                     disabled={isDisabled}
                     onClick={() => selectDay(day)}
-                    title={isHoliday ? holidayName || "Holiday" : undefined}
+                    title={
+                      isHoliday
+                        ? `${holidayName || "Holiday"}${isBlockedHoliday ? " · already added" : ""}`
+                        : undefined
+                    }
                     aria-label={`${day} ${MONTHS[viewMonth]} ${viewYear}${
                       isHoliday
-                        ? `, holiday${holidayName ? `: ${holidayName}` : ""}`
+                        ? `, holiday${holidayName ? `: ${holidayName}` : ""}${
+                            isBlockedHoliday ? ", already added" : ""
+                          }`
                         : ""
                     }`}
                     aria-current={isSelected ? "date" : undefined}
                     className={clsx(
                       "relative flex h-9 w-9 items-center justify-center rounded-lg text-sm transition",
                       isDisabled &&
+                        !isHoliday &&
                         "cursor-not-allowed text-primary-300 dark:text-ink-faint",
+                      isBlockedHoliday &&
+                        "cursor-not-allowed bg-secondary-100/70 font-semibold text-secondary-600 line-through decoration-secondary-400/70 dark:bg-secondary-500/10 dark:text-secondary-300/70",
                       !isDisabled &&
                         !isSelected &&
                         !isHoliday &&

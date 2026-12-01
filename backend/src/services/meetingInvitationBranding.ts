@@ -1,3 +1,4 @@
+import { emailTheme } from "../utils/emailLayout";
 import { escapeHtml } from "../utils/html";
 
 export interface MeetingCompanyBrand {
@@ -14,17 +15,17 @@ export const buildMeetingInvitationDescription = (
     ? `<img src="${escapeHtml(company.logoUrl)}" alt="${escapeHtml(company.name)} logo" width="56" style="display:block;max-width:56px;max-height:56px;object-fit:contain;background:#fff;padding:6px;border-radius:8px">`
     : "";
   const tagline = company.tagline
-    ? `<div style="margin-top:4px;color:#516458;font-size:13px">${escapeHtml(company.tagline)}</div>`
+    ? `<div style="margin-top:4px;font-family:${emailTheme.fontBody};font-size:12px;letter-spacing:0.14em;text-transform:uppercase;color:${emailTheme.muted}">${escapeHtml(company.tagline)}</div>`
     : "";
   const noteHtml = escapeHtml(notes).replace(/\r?\n/g, "<br>");
   const description = [
-    `<div style="font-family:Arial,sans-serif;color:#21352a">`,
-    `<table role="presentation" style="width:100%;border-bottom:2px solid #14532d;padding-bottom:12px"><tr>`,
+    `<div style="font-family:${emailTheme.fontBody};color:${emailTheme.inkSoft}">`,
+    `<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%;border-bottom:2px solid ${emailTheme.sapphire};padding-bottom:12px"><tr>`,
     logo ? `<td style="width:72px;vertical-align:middle">${logo}</td>` : "",
-    `<td style="vertical-align:middle"><div style="font-size:20px;font-weight:700;color:#173a29">${escapeHtml(company.name)}</div>${tagline}</td>`,
+    `<td style="vertical-align:middle"><div style="font-family:${emailTheme.fontHeading};font-size:20px;font-weight:700;color:${emailTheme.ink}">${escapeHtml(company.name)}</div>${tagline}</td>`,
     `</tr></table>`,
-    `<div style="margin-top:16px"><strong>Meeting details</strong></div>`,
-    `<div style="margin-top:8px;line-height:1.55">${noteHtml || "Please join using the meeting link in this invitation."}</div>`,
+    `<div style="margin-top:16px;font-size:11px;font-weight:700;letter-spacing:0.18em;text-transform:uppercase;color:${emailTheme.sapphire}">Meeting details</div>`,
+    `<div style="margin-top:8px;line-height:1.6;color:${emailTheme.inkSoft}">${noteHtml || "Please join using the meeting link in this invitation."}</div>`,
     `</div>`,
   ].join("");
   if (Buffer.byteLength(description, "utf8") > 8000) {

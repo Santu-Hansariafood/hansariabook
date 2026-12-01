@@ -4,6 +4,7 @@ import { sendEmail } from "./emailService";
 import { buildPayslipPdf } from "./payslipPdfService";
 import { getOrCreatePayslipTemplate } from "./payslipTemplateService";
 import { getPayslipPassword } from "./payslipSecurityService";
+import { renderBrandedEmail } from "../utils/emailLayout";
 import { escapeHtml } from "../utils/html";
 
 type PayslipDeliverySummary = {
@@ -104,16 +105,24 @@ const issuePayslip = async (
         : "payroll period";
     const companyName = template.companyName || "Company";
     const companyTagline = template.companyTagline || "";
-    const logoHtml = template.logoUrl
-      ? `<img src="${escapeHtml(template.logoUrl)}" alt="${escapeHtml(companyName)} logo" width="56" style="display:block;max-width:56px;max-height:56px;object-fit:contain;background:#fff;padding:6px;border-radius:8px">`
-      : "";
-    const brandHtml = `<div style="font-family:Arial,sans-serif;color:#21352a"><div style="border-bottom:2px solid #14532d;padding:12px 0">${logoHtml}<strong style="font-size:20px;color:#173a29">${escapeHtml(companyName)}</strong>${companyTagline ? `<div style="margin-top:4px;color:#516458">${escapeHtml(companyTagline)}</div>` : ""}</div>`;
-    const safeEmployeeName = escapeHtml(employee.name);
+    const html = renderBrandedEmail({
+      companyName,
+      companyTagline,
+      logoUrl: template.logoUrl,
+      eyebrow: "Payslip",
+      heading: `Payslip ${period}`,
+      preheader: `Your approved payslip for ${period} is attached`,
+      bodyHtml: [
+        `<p style="margin:0 0 14px">Hello ${escapeHtml(employee.name)}, your approved payslip for <strong>${escapeHtml(period)}</strong> is attached as a password-protected PDF.</p>`,
+        `<p style="margin:0">Open it with your date of birth in DDMMYYYY format. The actual password is not included in this email.</p>`,
+      ].join(""),
+      footerHtml: `${escapeHtml(companyName)}${companyTagline ? ` · ${escapeHtml(companyTagline)}` : ""}`,
+    });
     await sendEmail({
       to: employee.email.trim(),
       subject: `${companyName} payslip - ${period}`,
       text: `Hello ${employee.name},\n\nYour approved payslip for ${period} is attached as a password-protected PDF. Open it with your date of birth in DDMMYYYY format. The actual password is not included in this email.\n\nRegards,\n${companyName}${companyTagline ? `\n${companyTagline}` : ""}`,
-      html: `${brandHtml}<p>Hello ${safeEmployeeName},</p><p>Your approved payslip for <strong>${escapeHtml(period)}</strong> is attached as a password-protected PDF.</p><p>Open it with your date of birth in DDMMYYYY format. The actual password is not included in this email.</p><p>Regards,<br>${escapeHtml(companyName)}${companyTagline ? `<br>${escapeHtml(companyTagline)}` : ""}</p></div>`,
+      html,
       attachments: [
         {
           filename: pdf.filename,

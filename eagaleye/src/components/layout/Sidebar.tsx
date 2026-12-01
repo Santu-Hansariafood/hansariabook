@@ -129,7 +129,7 @@ const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
         />
       )}
       <aside
-        className={`fixed left-0 top-0 z-40 flex h-[100dvh] w-[min(18.5rem,88vw)] transform flex-col bg-primary-950 text-primary-100 shadow-2xl shadow-primary-950/40 will-change-transform transition-transform duration-300 ease-out lg:sticky lg:translate-x-0 lg:shadow-none ${
+        className={`fixed left-0 top-0 z-40 flex h-[100dvh] w-[min(18.5rem,88vw)] transform flex-col bg-gradient-to-b from-primary-950 via-primary-950 to-primary-900 text-primary-100 shadow-2xl shadow-primary-950/40 will-change-transform transition-transform duration-300 ease-out lg:sticky lg:translate-x-0 lg:shadow-none ${
           isOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -162,9 +162,9 @@ const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
                   end={item.end}
                   onClick={onClose}
                   className={({ isActive }) =>
-                    `flex min-h-11 items-center gap-3 rounded-xl px-3.5 py-2.5 font-body text-sm font-medium transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-secondary-400 ${
+                    `flex min-h-11 items-center gap-3 rounded-xl px-3.5 py-2.5 font-body text-sm font-medium transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-secondary-400 ${
                       isActive
-                        ? "bg-white/10 text-secondary-200 shadow-[inset_0_0_0_1px_rgba(34,211,238,0.35)]"
+                        ? "bg-white/[0.08] text-white shadow-[inset_3px_0_0_rgba(95,134,247,0.95),inset_0_0_0_1px_rgba(95,134,247,0.35)]"
                         : "text-primary-200/80 hover:bg-white/5 hover:text-white"
                     }`
                   }

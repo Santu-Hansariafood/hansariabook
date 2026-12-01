@@ -158,7 +158,7 @@ const Login = () => {
 
   return (
     <div className="grid min-h-[100dvh] lg:grid-cols-2">
-      <aside className="relative hidden overflow-hidden bg-primary-950 px-10 py-12 text-white lg:flex lg:flex-col lg:justify-between">
+      <aside className="relative hidden overflow-hidden border-r border-white/5 bg-gradient-to-br from-primary-950 via-primary-950 to-secondary-950 px-10 py-12 text-white lg:flex lg:flex-col lg:justify-between">
         <div className="pointer-events-none absolute inset-0">
           <div className="ambient-orb ambient-orb-cyan -left-24 top-16 h-72 w-72" />
           <div className="ambient-orb ambient-orb-blue bottom-0 right-0 h-80 w-80" />
@@ -173,7 +173,7 @@ const Login = () => {
             look as considered on a phone as it does on a desk.
           </p>
         </div>
-        <p className="relative text-xs uppercase tracking-[0.24em] text-secondary-300">
+        <p className="relative border-t border-white/10 pt-5 text-xs uppercase tracking-[0.24em] text-secondary-300">
           Confidential · Composed · Current
         </p>
       </aside>

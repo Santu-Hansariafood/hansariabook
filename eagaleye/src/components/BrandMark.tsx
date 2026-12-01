@@ -21,7 +21,7 @@ const BrandMark = ({
       <img
         src="/logo/hansariabook.png"
         alt=""
-        className="h-11 w-11 shrink-0 rounded-lg bg-white object-contain p-0.5"
+        className="h-11 w-11 shrink-0 rounded-lg bg-white object-contain p-0.5 ring-1 ring-primary-950/10 dark:ring-white/10"
       />
       {!compact && (
         <span className="leading-tight">

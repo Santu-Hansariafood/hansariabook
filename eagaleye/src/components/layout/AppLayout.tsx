@@ -122,7 +122,7 @@ const AppLayout = () => {
       )}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <header
-          className={`z-20 flex h-16 shrink-0 items-center justify-between border-b border-primary-900/10 bg-canvas/80 px-4 backdrop-blur-xl dark:border-night-line dark:bg-night/80 sm:px-6 ${
+          className={`z-20 flex h-16 shrink-0 items-center justify-between border-b border-primary-950/[0.08] bg-canvas/80 px-4 backdrop-blur-xl dark:border-night-line dark:bg-night/80 sm:px-6 ${
             isEmployee ? "" : "sticky top-0"
           }`}
         >

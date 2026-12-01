@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
 import { InputField, TextareaField } from "../../components/ui/Field";
+import LazyImage from "../../components/ui/LazyImage";
 import Spinner from "../../components/ui/Spinner";
 import { useToast } from "../../context/ToastContext";
 import {
@@ -284,9 +285,10 @@ const CompanyBranding = () => {
                 }}
               >
                 {previewLogo ? (
-                  <img
+                  <LazyImage
                     src={previewLogo}
                     alt={`${branding.name} logo`}
+                    loading="eager"
                     className="h-full w-full object-contain"
                   />
                 ) : (

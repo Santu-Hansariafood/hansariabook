@@ -7,6 +7,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import Button from "../../components/ui/Button";
+import LazyImage from "../../components/ui/LazyImage";
 import { useToast } from "../../context/ToastContext";
 import {
   attendanceService,
@@ -25,6 +26,12 @@ import type {
 } from "../../types";
 
 type FaceScanResult = "matched" | "not-matched";
+
+type FaceScanStage = "idle" | "center" | "move" | "front" | "verifying";
+
+const faceScanStageOrder = ["center", "move", "front"] as const;
+const faceScanStageLabels = ["Look straight", "Move as shown", "Look straight"];
+const faceScanSettleMs = { center: 300, move: 1500, front: 350 } as const;
 
 const hasApiErrorCode = (error: unknown, code: string) => {
   if (typeof error !== "object" || error === null || !("response" in error)) {
@@ -117,6 +124,7 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
   );
   const [error, setError] = useState("");
   const [scanMessage, setScanMessage] = useState("");
+  const [scanStage, setScanStage] = useState<FaceScanStage>("idle");
   const [faceScanResult, setFaceScanResult] =
     useState<FaceScanResult | null>(null);
   const [referencePhotoFailed, setReferencePhotoFailed] = useState(false);
@@ -126,6 +134,7 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
     cameraStreamRef.current = null;
     setCameraStream(null);
     setFaceChallenge(null);
+    setScanStage("idle");
     scanInProgressRef.current = false;
   }, []);
 
@@ -315,6 +324,9 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
       );
       return;
     }
+    // Ask the server for the liveness prompt while the camera warms up so the
+    // scan can start the moment the video is ready.
+    const challengePromise = attendanceService.createFaceChallenge();
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({
@@ -325,22 +337,29 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
           height: { ideal: 960 },
         },
       });
-    } catch {
+    } catch (cameraError) {
+      void challengePromise.catch(() => undefined);
       setError(
-        "Camera permission was not granted. Allow camera access to record attendance.",
+        cameraError instanceof Error &&
+          cameraError.name === "NotAllowedError"
+          ? "Camera permission was not granted. Allow camera access to record attendance."
+          : extractErrorMessage(cameraError),
       );
       return;
     }
+    let challenge: FaceAttendanceChallenge;
     try {
-      const challenge = await attendanceService.createFaceChallenge();
-      cameraStreamRef.current = stream;
-      setFaceChallenge(challenge);
-      setCameraStream(stream);
-      setScanMessage("Camera ready. Follow the face movement prompt.");
+      challenge = await challengePromise;
     } catch (challengeError) {
       stream.getTracks().forEach((track) => track.stop());
       setError(extractErrorMessage(challengeError));
+      return;
     }
+    cameraStreamRef.current = stream;
+    setFaceChallenge(challenge);
+    setCameraStream(stream);
+    setScanStage("center");
+    setScanMessage("Camera ready. Look straight at the camera.");
   };
 
   useEffect(() => {
@@ -352,7 +371,7 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
 
     const scan = async () => {
       let video = videoRef.current;
-      for (let attempt = 0; attempt < 25; attempt += 1) {
+      for (let attempt = 0; attempt < 24; attempt += 1) {
         if (!isCurrent) return;
         if (
           video?.readyState &&
@@ -360,53 +379,62 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
         ) {
           break;
         }
-        await wait(200);
+        await wait(120);
         video = videoRef.current;
       }
       if (!video?.videoWidth || !video.videoHeight) {
         throw new Error("The camera image is not ready. Try the face scan again.");
       }
       setIsPunching(true);
+      // Prefetch the GPS fix (location mode) while the frames are captured so
+      // the punch does not wait on it afterwards.
+      const pendingLocation =
+        attendanceMode === "FACE_WITH_LOCATION"
+          ? getCurrentLocation().then(
+              (value) => ({ value, error: null as unknown }),
+              (locationError) => ({ value: undefined, error: locationError }),
+            )
+          : null;
       const frames: Blob[] = [];
       try {
-        setScanMessage("Look straight at the camera.");
-        await wait(500);
+        setScanStage("center");
+        setScanMessage("Step 1 of 3 — look straight at the camera.");
+        await wait(faceScanSettleMs.center);
         if (!isCurrent) return;
         frames.push(await captureFaceSnapshot(video));
         if (!isCurrent) return;
-        setScanMessage(faceChallenge.prompt);
-        await wait(1800);
+
+        setScanStage("move");
+        setScanMessage(`Step 2 of 3 — ${faceChallenge.prompt}`);
+        await wait(faceScanSettleMs.move);
         if (!isCurrent) return;
         frames.push(await captureFaceSnapshot(video));
         if (!isCurrent) return;
-        setScanMessage("Return to the center and look straight at the camera.");
-        await wait(500);
+
+        setScanStage("front");
+        setScanMessage("Step 3 of 3 — look straight again to finish.");
+        await wait(faceScanSettleMs.front);
         if (!isCurrent) return;
         frames.push(await captureFaceSnapshot(video));
 
         punchInProgressRef.current = true;
-        setScanMessage("Checking the live face and movement sequence...");
-        const location =
-          attendanceMode === "FACE_WITH_LOCATION"
-            ? await getCurrentLocation()
-            : undefined;
+        setScanStage("verifying");
+        setScanMessage("Verifying your face and movement…");
+        const resolvedLocation = pendingLocation ? await pendingLocation : null;
+        if (resolvedLocation?.error) throw resolvedLocation.error;
         const nextRecord = await attendanceService.punchWithFace(
           faceChallenge.challengeId,
           frames,
-          location,
+          resolvedLocation?.value,
         );
         if (!isCurrent) return;
         attendanceSignatureRef.current =
           getAttendanceSignature(nextRecord);
         setRecord(nextRecord);
         setFaceScanResult("matched");
+        setScanMessage("");
         setLocationConsent(Boolean(nextRecord.locationTrackingConsentAt));
         window.dispatchEvent(new Event("attendance:record-updated"));
-        setScanMessage(
-          nextRecord.punchOutTime
-            ? "Face verified. Punch out recorded."
-            : "Face verified. Punch in recorded.",
-        );
         showToast(
           nextRecord.punchOutTime
             ? "Punch out recorded."
@@ -475,6 +503,13 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
 
   const isPunchedIn = Boolean(record?.punchInTime);
   const isPunchedOut = Boolean(record?.punchOutTime);
+  const punchActionLabel = isPunchedIn ? "Punch out" : "Punch in";
+  const scanStepIndex =
+    scanStage === "idle"
+      ? -1
+      : scanStage === "verifying"
+        ? faceScanStageOrder.length
+        : faceScanStageOrder.indexOf(scanStage);
 
   return (
     <section className="surface" aria-labelledby="attendance-punch-title">
@@ -563,7 +598,7 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
         {allowFace && faceProfile?.hasFaceProfile && !isPunchedOut && (
           <div className="flex items-center gap-4 rounded-xl border border-primary-100 bg-white/70 p-3 dark:border-night-line dark:bg-night-panel/80">
             {faceProfile.profileImageUrl && !referencePhotoFailed ? (
-              <img
+              <LazyImage
                 src={faceProfile.profileImageUrl}
                 alt={`Enrolled face reference for ${employeeIdentity?.name ?? "employee"}`}
                 className="h-20 w-20 shrink-0 rounded-lg border border-primary-200 object-cover dark:border-night-line"
@@ -647,6 +682,41 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
 
         {cameraStream && (
           <div className="space-y-3">
+            <ol
+              className="flex items-start gap-2"
+              aria-label="Face scan steps"
+            >
+              {faceScanStageOrder.map((stage, index) => {
+                const isDone = index < scanStepIndex;
+                const isActive = index === scanStepIndex;
+                return (
+                  <li
+                    key={stage}
+                    className="flex flex-1 flex-col gap-1.5"
+                    aria-current={isActive ? "step" : undefined}
+                  >
+                    <span
+                      className={`h-1.5 w-full rounded-full transition-colors ${
+                        isDone
+                          ? "bg-emerald-400"
+                          : isActive
+                            ? "bg-primary-600"
+                            : "bg-primary-100 dark:bg-night-raised"
+                      }`}
+                    />
+                    <span
+                      className={`text-center text-[11px] font-medium leading-4 ${
+                        isActive
+                          ? "text-primary-800 dark:text-ink"
+                          : "text-primary-400 dark:text-ink-muted"
+                      }`}
+                    >
+                      {faceScanStageLabels[index]}
+                    </span>
+                  </li>
+                );
+              })}
+            </ol>
             <div className="relative overflow-hidden rounded-2xl bg-gray-950">
               <video
                 ref={videoRef}
@@ -659,6 +729,10 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
               <span className="absolute left-3 top-3 inline-flex items-center gap-2 rounded-full bg-black/60 px-3 py-1.5 text-xs font-medium text-white">
                 <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />{" "}
                 Camera active
+              </span>
+              <span className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-primary-900/70 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur">
+                <ScanFace className="h-3.5 w-3.5" aria-hidden="true" />
+                {punchActionLabel}
               </span>
             </div>
             <p

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import LazyImage from "../ui/LazyImage";
 
 interface ProfileAvatarProps {
   name: string;
@@ -17,9 +18,9 @@ const ProfileAvatar = ({ name, profilePhoto }: ProfileAvatarProps) => {
   const [failedPhoto, setFailedPhoto] = useState<string | null>(null);
 
   return (
-    <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary-900 text-xs font-semibold text-secondary-200 dark:bg-primary-600 dark:text-secondary-100">
+    <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-primary-800 to-primary-950 text-xs font-semibold text-secondary-200 ring-1 ring-primary-950/10 dark:from-secondary-600 dark:to-secondary-900 dark:text-white dark:ring-white/10">
       {profilePhoto && failedPhoto !== profilePhoto ? (
-        <img
+        <LazyImage
           src={profilePhoto}
           alt={`${name} profile photo`}
           className="h-full w-full object-cover"

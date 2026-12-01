@@ -6,6 +6,7 @@ import Payslip from "../models/Payslip";
 import { buildPayslipPdf } from "./payslipPdfService";
 import { getOrCreatePayslipTemplate } from "./payslipTemplateService";
 import { getPayslipPassword } from "./payslipSecurityService";
+import { renderBrandedEmail, renderDetailRows } from "../utils/emailLayout";
 import { sendEmail } from "./emailService";
 
 const reportTimeZone = "Asia/Kolkata";
@@ -291,7 +292,22 @@ const sendReportToEmployee = async (
     to: employee.email.trim(),
     subject: `Hansaria Book ${period.kind} attendance report - ${periodLabel}`,
     text: `Hello ${employee.name},\n\nYour ${period.kind} attendance register for ${periodLabel} is attached. Total working time: ${formatHours(workingMinutes)}. Overtime: ${formatHours(overtimeMinutes)}. Late time: ${formatHours(lateMinutes)}.\n${payslipNote}`,
-    html: `<p>Hello ${employeeName},</p><p>Your ${period.kind} attendance register for <strong>${periodLabel}</strong> is attached.</p><ul><li>Total working time: ${formatHours(workingMinutes)}</li><li>Overtime: ${formatHours(overtimeMinutes)}</li><li>Late time: ${formatHours(lateMinutes)}</li></ul>${payslipNote ? `<p>${escapeHtml(payslipNote)}</p>` : ""}<p>Regards,<br>Hansaria Book</p>`,
+    html: renderBrandedEmail({
+      eyebrow:
+        period.kind === "monthly" ? "Monthly attendance" : "Weekly attendance",
+      heading: "Your attendance register",
+      preheader: `Attendance report for ${periodLabel}`,
+      bodyHtml: [
+        `<p style="margin:0 0 4px">Hello ${employeeName}, your ${period.kind} attendance register for <strong>${escapeHtml(periodLabel)}</strong> is attached.</p>`,
+        renderDetailRows([
+          { label: "Total working time", value: formatHours(workingMinutes) },
+          { label: "Overtime", value: formatHours(overtimeMinutes) },
+          { label: "Late time", value: formatHours(lateMinutes) },
+        ]),
+        payslipNote ? `<p style="margin:16px 0 0">${escapeHtml(payslipNote)}</p>` : "",
+      ].join(""),
+      footerHtml: "Hansaria Book · HR Team",
+    }),
     attachments,
   });
 };

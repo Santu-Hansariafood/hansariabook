@@ -17,6 +17,8 @@ import { sendEmail } from "../services/emailService";
 import { buildEmployeeEmailSignature } from "../services/employeeEmailSignatureService";
 import { getCompanyLogoUrl } from "../services/companyLogoService";
 import { getIndiaCalendarDateParts } from "../utils/businessTime";
+import { renderBrandedEmail } from "../utils/emailLayout";
+import { escapeHtml } from "../utils/html";
 
 const letterTypes: EmployeeLetterType[] = ["joining", "experience", "bonus"];
 
@@ -309,6 +311,15 @@ export const emailEmployeeLetter = async (req, res) => {
     to: letter.employee.email.trim(),
     subject: `${letter.companyName} ${letter.title} - ${letter.employee.name}`,
     text: `Hello ${letter.employee.name},\n\nPlease find your ${letter.title.toLowerCase()} attached as a PDF.\n\nRegards,\n${letter.companyName}${letter.companyTagline ? `\n${letter.companyTagline}` : ""}`,
+    html: renderBrandedEmail({
+      companyName: letter.companyName,
+      companyTagline: letter.companyTagline,
+      eyebrow: "Document",
+      heading: letter.title,
+      preheader: `Your ${letter.title.toLowerCase()} is attached`,
+      bodyHtml: `<p style="margin:0">Hello ${escapeHtml(letter.employee.name)}, please find your ${escapeHtml(letter.title.toLowerCase())} attached as a PDF.</p>`,
+      footerHtml: `${escapeHtml(letter.companyName)}${letter.companyTagline ? ` · ${escapeHtml(letter.companyTagline)}` : ""}`,
+    }),
     attachments: [
       {
         filename: pdf.filename,

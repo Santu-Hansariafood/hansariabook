@@ -4,6 +4,8 @@ import EmailOutbox from "../models/EmailOutbox";
 import Employee from "../models/Employee";
 import OfficePolicy from "../models/OfficePolicy";
 import { getIndiaCalendarMonthRange } from "../utils/businessTime";
+import { renderBrandedEmail } from "../utils/emailLayout";
+import { escapeHtml } from "../utils/html";
 import { sendEmail } from "./emailService";
 import { downloadOfficePolicyPdf } from "./officePolicyPdfService";
 
@@ -12,16 +14,8 @@ const emailConcurrency = 10;
 const maxAttempts = 8;
 const leaseDurationMs = 5 * 60 * 1000;
 
-const escapeHtml = (value: string) =>
-  value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-
 const formatPolicyHtml = (content: string) =>
-  `<ul>${content
+  `<ul style="margin:0;padding-left:20px;line-height:1.7">${content
     .split(/\r?\n/)
     .filter(Boolean)
     .map((point) => `<li>${escapeHtml(point)}</li>`)
@@ -34,7 +28,19 @@ const buildPolicyMessage = (
 ) => ({
   subject: "Hansaria Book Office Policy",
   text: `Hello ${employeeName},\n\nPlease review the current office policy:\n\n${content}${includesPdf ? "\n\nThe full policy PDF is attached." : ""}\n\nHansaria Book`,
-  html: `<p>Hello ${escapeHtml(employeeName)},</p><p>Please review the current office policy:</p>${formatPolicyHtml(content)}${includesPdf ? "<p>The full policy PDF is attached.</p>" : ""}<p>Hansaria Book</p>`,
+  html: renderBrandedEmail({
+    eyebrow: "Policy update",
+    heading: "Office policy",
+    preheader: "Please review the current office policy",
+    bodyHtml: [
+      `<p style="margin:0 0 14px">Hello ${escapeHtml(employeeName)}, please review the current office policy:</p>`,
+      formatPolicyHtml(content),
+      includesPdf
+        ? `<p style="margin:14px 0 0">The full policy PDF is attached.</p>`
+        : "",
+    ].join(""),
+    footerHtml: "Hansaria Book · HR Team",
+  }),
 });
 
 const ignoreDuplicateBulkWrites = async (
@@ -181,8 +187,8 @@ export const enqueueLateArrivalWarning = async (
     ? `\n\nCurrent office policy:\n${policy.content}`
     : "\n\nPlease contact HR for the current office policy.";
   const policyHtml = policy?.content
-    ? `<p><strong>Current office policy</strong></p><div>${formatPolicyHtml(policy.content)}</div>`
-    : "<p>Please contact HR for the current office policy.</p>";
+    ? `<p style="margin:16px 0 8px"><strong>Current office policy</strong></p>${formatPolicyHtml(policy.content)}`
+    : `<p style="margin:16px 0 0">Please contact HR for the current office policy.</p>`;
   const dedupeKey = `late-warning-${year}-${String(month).padStart(2, "0")}-${employee._id}`;
 
   await EmailOutbox.updateOne(
@@ -196,7 +202,17 @@ export const enqueueLateArrivalWarning = async (
         recipient: employee.email.trim().toLowerCase(),
         subject: "Attendance reminder: late arrivals this month",
         text: `Hello ${employee.name},\n\nOur attendance records show late arrivals on at least two days in ${monthName}. Please check your attendance and assigned shift. If you believe a record is incorrect, contact HR.${policyText}\n\nHansaria Book`,
-        html: `<p>Hello ${escapeHtml(employee.name)},</p><p>Our attendance records show late arrivals on at least two days in ${escapeHtml(monthName)}. Please check your attendance and assigned shift. If you believe a record is incorrect, contact HR.</p>${policyHtml}<p>Hansaria Book</p>`,
+        html: renderBrandedEmail({
+          eyebrow: "Attendance reminder",
+          heading: `Late arrivals in ${monthName}`,
+          preheader: `Late arrivals recorded in ${monthName}`,
+          bodyHtml: [
+            `<p style="margin:0 0 14px">Hello ${escapeHtml(employee.name)}, our attendance records show late arrivals on at least two days in ${escapeHtml(monthName)}.</p>`,
+            `<p style="margin:0 0 14px">Please check your attendance and assigned shift. If you believe a record is incorrect, contact HR.</p>`,
+            policyHtml,
+          ].join(""),
+          footerHtml: "Hansaria Book · HR Team",
+        }),
         status: "PENDING",
         attempts: 0,
         nextAttemptAt: new Date(),

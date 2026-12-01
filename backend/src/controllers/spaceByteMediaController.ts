@@ -5,6 +5,11 @@ import {
 } from "../services/spaceByteStorageService";
 
 export const getSpaceByteMedia = async (req: Request, res: Response) => {
+  // Signed media is embedded cross-origin by the SPA running on a different
+  // host in production. The default helmet `Cross-Origin-Resource-Policy`
+  // (same-origin) blocks those image loads, so allow this route to be embedded.
+  // The URL is HMAC-signed, so it is inherently safe to expose cross-origin.
+  res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
   const fileId =
     typeof req.params.fileId === "string" ? req.params.fileId : "";
   const mimeType = req.query.type;

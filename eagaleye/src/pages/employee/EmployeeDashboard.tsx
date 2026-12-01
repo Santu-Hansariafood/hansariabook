@@ -321,7 +321,7 @@ const EmployeeDashboard = () => {
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 pb-4">
-      <header className="flex flex-col gap-4 rounded-3xl bg-primary-900 px-5 py-6 text-white shadow-soft sm:flex-row sm:items-end sm:justify-between sm:px-7">
+      <header className="relative flex flex-col gap-4 overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-primary-950 via-primary-950 to-secondary-950 px-5 py-6 text-white shadow-soft sm:flex-row sm:items-end sm:justify-between sm:px-7">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-secondary-200">
             Hansaria Book · Employee attendance
@@ -420,7 +420,7 @@ const EmployeeDashboard = () => {
                 <span className="block text-xs text-primary-500 dark:text-ink-muted">
                   Today
                 </span>
-                <strong className="mt-1 block text-base text-primary-900 dark:text-ink">
+                <strong className="mt-1 block font-heading text-lg font-semibold text-primary-950 dark:text-ink">
                   {attendanceStatus}
                 </strong>
               </span>
@@ -436,7 +436,7 @@ const EmployeeDashboard = () => {
                 <span className="block text-xs text-primary-500 dark:text-ink-muted">
                   Available leave
                 </span>
-                <strong className="mt-1 block text-base text-primary-900 dark:text-ink">
+                <strong className="mt-1 block font-heading text-lg font-semibold text-primary-950 dark:text-ink">
                   {balances.reduce(
                     (total, balance) => total + balance.remaining,
                     0,
@@ -454,7 +454,7 @@ const EmployeeDashboard = () => {
                   Holidays remaining ·{" "}
                   {holidaySummary?.year ?? new Date().getFullYear()}
                 </span>
-                <strong className="mt-1 block text-base text-primary-900 dark:text-ink">
+                <strong className="mt-1 block font-heading text-lg font-semibold text-primary-950 dark:text-ink">
                   {holidaySummary?.remainingCount ?? "—"}
                 </strong>
               </span>
@@ -467,7 +467,7 @@ const EmployeeDashboard = () => {
                 <span className="block text-xs text-primary-500 dark:text-ink-muted">
                   Estimated monthly take-home
                 </span>
-                <strong className="mt-1 block text-base text-primary-900 dark:text-ink">
+                <strong className="mt-1 block font-heading text-lg font-semibold text-primary-950 dark:text-ink">
                   {estimatedNet === null
                     ? "Not available"
                     : formatRupees(estimatedNet)}
@@ -482,7 +482,7 @@ const EmployeeDashboard = () => {
                 <span className="block text-xs text-primary-500 dark:text-ink-muted">
                   Latest net salary
                 </span>
-                <strong className="mt-1 block text-base text-primary-900 dark:text-ink">
+                <strong className="mt-1 block font-heading text-lg font-semibold text-primary-950 dark:text-ink">
                   {latestPayslip
                     ? formatRupees(latestPayslip.netSalary)
                     : "No payslip yet"}

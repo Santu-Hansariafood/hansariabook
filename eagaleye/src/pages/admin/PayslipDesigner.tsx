@@ -10,6 +10,7 @@ import {
   TextareaField,
 } from "../../components/ui/Field";
 import Spinner from "../../components/ui/Spinner";
+import LazyImage from "../../components/ui/LazyImage";
 import PayslipDocument from "../../components/payslip/PayslipDocument";
 import { useToast } from "../../context/ToastContext";
 import {
@@ -157,7 +158,7 @@ const PayslipDesigner = () => {
             <div className="flex items-start gap-4 rounded-xl border border-primary-100 bg-primary-50/60 p-4 dark:border-night-line dark:bg-night-raised">
               <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-1">
                 {template.logoUrl ? (
-                  <img
+                  <LazyImage
                     src={template.logoUrl}
                     alt={`${template.companyName} logo`}
                     className="h-full w-full object-contain"

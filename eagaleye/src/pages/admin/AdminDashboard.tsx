@@ -269,18 +269,21 @@ const AdminDashboard = () => {
             aria-label="Workforce summary"
           >
             {metrics.map(({ label, value, note, icon: Icon, iconStyle }) => (
-              <article key={label} className="surface p-5">
+              <article
+                key={label}
+                className="surface p-5 transition duration-300 hover:-translate-y-0.5 hover:shadow-soft dark:hover:shadow-none"
+              >
                 <div className="flex items-start justify-between gap-4">
                   <div>
-                    <p className="text-sm font-medium text-primary-500 dark:text-ink-muted">
+                    <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary-500 dark:text-ink-muted">
                       {label}
                     </p>
-                    <p className="mt-3 text-3xl font-semibold tabular-nums text-primary-900 dark:text-ink">
+                    <p className="mt-3 font-heading text-4xl font-semibold tabular-nums text-primary-950 dark:text-ink">
                       {value.toLocaleString()}
                     </p>
                   </div>
                   <span
-                    className={`inline-flex h-10 w-10 items-center justify-center rounded-lg ${iconStyle}`}
+                    className={`inline-flex h-11 w-11 items-center justify-center rounded-xl ring-1 ring-inset ring-primary-950/[0.05] dark:ring-white/5 ${iconStyle}`}
                   >
                     <Icon className="h-5 w-5" aria-hidden="true" />
                   </span>
@@ -439,7 +442,7 @@ const AdminDashboard = () => {
                             {formatCurrency(amount)}
                           </span>
                           <div
-                            className="w-full max-w-12 rounded-t bg-secondary-400 transition-all"
+                            className="w-full max-w-12 rounded-t bg-gradient-to-t from-secondary-600 to-secondary-400 transition-all"
                             style={{ height: `${height}%` }}
                           />
                           <span className="pb-2 text-xs text-primary-500 dark:text-ink-muted">
