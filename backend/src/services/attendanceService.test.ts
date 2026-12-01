@@ -37,6 +37,7 @@ test("non-face punch-in remains in progress", async (t) => {
   );
 
   assert.equal(record.status, "IN_PROGRESS");
+  assert.equal(record.stationApprovalStatus, "PENDING");
 });
 
 test("face punch-out remains present even when under four hours", async (t) => {
@@ -75,6 +76,7 @@ test("non-face punch-out retains the short-shift half-day rule", async (t) => {
   );
 
   assert.equal(result.status, "HALF_DAY");
+  assert.equal(result.stationApprovalStatus, "PENDING");
 });
 
 test("summary counts a face punch-in as present before punch-out", async (t) => {

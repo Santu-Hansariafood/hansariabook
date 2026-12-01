@@ -603,7 +603,8 @@ const EmployeeList = () => {
       setError("Enter a valid Indian mobile number.");
       return;
     }
-    if (!isValidPfUan(form.pfUan)) {
+    const pfUan = form.pfUan?.trim();
+    if (pfUan && !isValidPfUan(pfUan)) {
       setError("PF UAN must contain exactly 12 digits.");
       return;
     }
@@ -1707,8 +1708,8 @@ const EmployeeList = () => {
                   Education details
                 </h3>
                 <p className="mt-1 text-xs text-primary-500 dark:text-ink-muted">
-                  Secondary education is required for new employees. Add other
-                  qualifications as needed; existing records are kept when
+                  Education details are optional. If you add a qualification,
+                  complete all of its fields; existing records are kept when
                   editing.
                 </p>
               </div>
@@ -1724,7 +1725,6 @@ const EmployeeList = () => {
                     onChange={(event) =>
                       updateEducationField("institution", event.target.value)
                     }
-                    required={!editingEmployee}
                   />
                   <InputField
                     label="Board / university"
@@ -1736,7 +1736,6 @@ const EmployeeList = () => {
                         event.target.value,
                       )
                     }
-                    required={!editingEmployee}
                   />
                   <div className="grid gap-3 sm:grid-cols-2">
                     <InputField
@@ -1748,7 +1747,6 @@ const EmployeeList = () => {
                       onChange={(event) =>
                         updateEducationField("passingYear", event.target.value)
                       }
-                      required={!editingEmployee}
                     />
                     <InputField
                       label="Marks / CGPA"
@@ -1757,7 +1755,6 @@ const EmployeeList = () => {
                       onChange={(event) =>
                         updateEducationField("marksOrGrade", event.target.value)
                       }
-                      required={!editingEmployee}
                     />
                   </div>
                 </fieldset>
@@ -2039,14 +2036,20 @@ const EmployeeList = () => {
               </div>
             </section>
             <InputField
-              label="PF UAN"
+              label={
+                <>
+                  PF UAN{" "}
+                  <span className="font-normal text-primary-400 dark:text-ink-faint">
+                    (optional)
+                  </span>
+                </>
+              }
               inputMode="numeric"
               pattern={employeeFieldRegex.pfUan.source}
               maxLength={12}
               value={form.pfUan ?? ""}
               onChange={(event) => updateField("pfUan", event.target.value)}
               autoComplete="off"
-              required
             />
             <InputField
               label={

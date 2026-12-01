@@ -425,6 +425,17 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
           </div>
         </div>
 
+        {!allowFace && record?.stationApprovalStatus === "PENDING" && (
+          <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+            This station entry is pending admin approval.
+          </p>
+        )}
+        {!allowFace && record?.stationApprovalStatus === "APPROVED" && (
+          <p className="rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+            This station entry is approved.
+          </p>
+        )}
+
         {allowFace && !isPunchedOut && (
           <label className="flex items-start gap-3 rounded-xl border border-primary-100 bg-white/70 p-3 text-sm leading-5 text-primary-600 dark:border-night-line dark:bg-night-panel/80 dark:text-ink-muted">
             <input

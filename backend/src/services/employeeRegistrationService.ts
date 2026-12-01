@@ -111,10 +111,7 @@ const readIdentityField = (
   return normalized;
 };
 
-const readEducation = (
-  value: unknown,
-  required: boolean,
-): EmployeeEducation | undefined => {
+const readEducation = (value: unknown): EmployeeEducation | undefined => {
   const levels = [
     ["secondary", "Secondary"],
     ["higherSecondary", "Higher Secondary"],
@@ -205,7 +202,7 @@ const readEducation = (
   };
 
   for (const [key, label] of levels) {
-    const record = parseRecord(source[key], label, required && key === "secondary");
+    const record = parseRecord(source[key], label, false);
     if (record) education[key] = record;
   }
 
@@ -243,10 +240,7 @@ const readEducation = (
   const hasEducation =
     Object.keys(education).some((key) => key !== "additional") ||
     education.additional.length > 0;
-  if (required && !education.secondary) {
-    invalidInput("Secondary education details are required");
-  }
-  if (!required && !hasEducation) return undefined;
+  if (!hasEducation) return undefined;
   return education;
 };
 
@@ -296,7 +290,7 @@ export const prepareEmployeePrivateData = (
     invalidInput("Enter a valid 11-character IFSC code");
   }
 
-  const education = readEducation(body.education, required);
+  const education = readEducation(body.education);
   return {
     ...(aadhaar && { aadhaarEncrypted: encryptEmployeePrivateValue(aadhaar) }),
     ...(pan && { panEncrypted: encryptEmployeePrivateValue(pan) }),

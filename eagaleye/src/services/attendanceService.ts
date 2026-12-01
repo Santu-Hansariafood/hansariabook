@@ -71,6 +71,43 @@ export const attendanceService = {
     return (await api.put(`/api/attendance/${id}`, data)).data
       .data as AttendanceRecord;
   },
+  saveStationEntry: async (
+    employeeId: string,
+    date: string,
+    punchInTime: string,
+    punchOutTime: string,
+  ): Promise<AttendanceRecord> =>
+    (
+      await api.post("/api/attendance/station-entry", {
+        employeeId,
+        date,
+        punchInTime,
+        punchOutTime,
+      })
+    ).data.data as AttendanceRecord,
+  approveStationRecord: async (id: string): Promise<AttendanceRecord> =>
+    (
+      await api.patch(`/api/attendance/${id}/station-approval`)
+    ).data.data as AttendanceRecord,
+  approveStationRecordsForDate: async (
+    date: string,
+    employeeId?: string,
+  ): Promise<number> => {
+    const approvedCount: unknown = (
+      await api.patch("/api/attendance/station-approval/bulk", {
+        date,
+        employeeId,
+      })
+    ).data.data?.approvedCount;
+    if (
+      typeof approvedCount !== "number" ||
+      !Number.isSafeInteger(approvedCount) ||
+      approvedCount < 0
+    ) {
+      throw new Error("The station approval response was invalid.");
+    }
+    return approvedCount;
+  },
   getMonthlyReport: async (
     month: number,
     year: number,

@@ -147,6 +147,7 @@ export interface AttendanceRecord {
   punchOutFaceImageUrl?: string;
   punchInSelfieReviewStatus?: "NOT_REQUIRED" | "PENDING" | "REVIEWED";
   punchOutSelfieReviewStatus?: "NOT_REQUIRED" | "PENDING" | "REVIEWED";
+  stationApprovalStatus?: "NOT_REQUIRED" | "PENDING" | "APPROVED";
   punchInLocation?: GeoLocation;
   punchOutLocation?: GeoLocation;
   locationTrackingConsentAt?: string;

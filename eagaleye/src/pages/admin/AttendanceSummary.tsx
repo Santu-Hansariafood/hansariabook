@@ -37,10 +37,27 @@ import type {
   Employee,
 } from "../../types";
 
-const localDateValue = (date: Date) =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-const localMonthValue = (date: Date) =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+const indiaDateParts = (date: Date) => {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  return {
+    year: parts.find((part) => part.type === "year")?.value ?? "",
+    month: parts.find((part) => part.type === "month")?.value ?? "",
+    day: parts.find((part) => part.type === "day")?.value ?? "",
+  };
+};
+const indiaDateValue = (date: Date) => {
+  const { year, month, day } = indiaDateParts(date);
+  return `${year}-${month}-${day}`;
+};
+const indiaMonthValue = (date: Date) => {
+  const { year, month } = indiaDateParts(date);
+  return `${year}-${month}`;
+};
 const formatTimeInput = (value?: string) =>
   value
     ? new Intl.DateTimeFormat("en-GB", {
@@ -80,14 +97,15 @@ const getRecordsSignature = (items: AttendanceRecord[]) =>
   items
     .map(
       (record) =>
-        `${record._id}:${record.punchInTime ?? ""}:${record.punchOutTime ?? ""}:${record.status}:${record.punchInSelfieReviewStatus ?? ""}:${record.punchOutSelfieReviewStatus ?? ""}`,
+        `${record._id}:${record.punchInTime ?? ""}:${record.punchOutTime ?? ""}:${record.status}:${record.punchInSelfieReviewStatus ?? ""}:${record.punchOutSelfieReviewStatus ?? ""}:${record.stationApprovalStatus ?? ""}`,
     )
     .join("|");
 
 const AttendanceSummary = () => {
   const { showToast } = useToast();
-  const [date, setDate] = useState(localDateValue(new Date()));
-  const [exportMonth, setExportMonth] = useState(localMonthValue(new Date()));
+  const [date, setDate] = useState(indiaDateValue(new Date()));
+  const [employeeFilter, setEmployeeFilter] = useState("");
+  const [exportMonth, setExportMonth] = useState(indiaMonthValue(new Date()));
   const [summary, setSummary] = useState<AttendanceSummaryData | null>(null);
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -98,6 +116,10 @@ const AttendanceSummary = () => {
   const [isExporting, setIsExporting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [reviewingSelfie, setReviewingSelfie] = useState<string | null>(null);
+  const [approvingStationRecord, setApprovingStationRecord] = useState<
+    string | null
+  >(null);
+  const [isApprovingStationBulk, setIsApprovingStationBulk] = useState(false);
   const [error, setError] = useState("");
   const [editError, setEditError] = useState("");
   const [editingRecord, setEditingRecord] = useState<AttendanceRecord | null>(
@@ -113,8 +135,8 @@ const AttendanceSummary = () => {
   const attendanceRefreshInProgress = useRef(false);
   const recordsSignature = useRef("");
   const imageUrlsRefreshedAt = useRef(0);
-  const attendanceQuery = useRef(`${date}:${page}`);
-  attendanceQuery.current = `${date}:${page}`;
+  const attendanceQuery = useRef(`${date}:${page}:${employeeFilter}`);
+  attendanceQuery.current = `${date}:${page}:${employeeFilter}`;
 
   useEffect(() => {
     let isCurrent = true;
@@ -124,7 +146,13 @@ const AttendanceSummary = () => {
         const [summaryResult, recordsResult, employeeItems] =
           await Promise.all([
             attendanceService.getSummary(date),
-            attendanceService.getRecords(page, 20, date, undefined, true),
+            attendanceService.getRecords(
+              page,
+              20,
+              date,
+              employeeFilter || undefined,
+              true,
+            ),
             employeeService.getAllPages(),
           ]);
         if (!isCurrent) return;
@@ -146,7 +174,7 @@ const AttendanceSummary = () => {
     return () => {
       isCurrent = false;
     };
-  }, [date, page, refreshKey]);
+  }, [date, employeeFilter, page, refreshKey]);
 
   const refreshAttendance = useCallback(async () => {
     if (
@@ -157,11 +185,16 @@ const AttendanceSummary = () => {
       return;
     }
     attendanceRefreshInProgress.current = true;
-    const requestedQuery = `${date}:${page}`;
+    const requestedQuery = `${date}:${page}:${employeeFilter}`;
     try {
       const [summaryResult, recordsResult] = await Promise.all([
         attendanceService.getSummary(date),
-        attendanceService.getRecords(page, 20, date),
+        attendanceService.getRecords(
+          page,
+          20,
+          date,
+          employeeFilter || undefined,
+        ),
       ]);
       if (attendanceQuery.current !== requestedQuery) return;
       const signature = getRecordsSignature(recordsResult.items);
@@ -169,7 +202,13 @@ const AttendanceSummary = () => {
         signature !== recordsSignature.current ||
         Date.now() - imageUrlsRefreshedAt.current >= 45 * 60 * 1000;
       const refreshedRecords = shouldRefreshImageUrls
-        ? await attendanceService.getRecords(page, 20, date, undefined, true)
+        ? await attendanceService.getRecords(
+            page,
+            20,
+            date,
+            employeeFilter || undefined,
+            true,
+          )
         : recordsResult;
       if (attendanceQuery.current !== requestedQuery) return;
       recordsSignature.current = getRecordsSignature(refreshedRecords.items);
@@ -197,7 +236,7 @@ const AttendanceSummary = () => {
     } finally {
       attendanceRefreshInProgress.current = false;
     }
-  }, [date, isLoading, page]);
+  }, [date, employeeFilter, isLoading, page]);
 
   useVisibleInterval(() => {
     void refreshAttendance();
@@ -259,7 +298,7 @@ const AttendanceSummary = () => {
         : sources.includes("office")
           ? "Office"
           : sources.includes("manual")
-            ? "Manual"
+              ? "Station"
             : "Mobile";
     const punchIn = record.punchInTime
       ? new Intl.DateTimeFormat("en-IN", {
@@ -330,6 +369,57 @@ const AttendanceSummary = () => {
       setError(extractErrorMessage(reviewError));
     } finally {
       setReviewingSelfie(null);
+    }
+  };
+
+  const approveStationEntry = async (recordId: string) => {
+    setApprovingStationRecord(recordId);
+    setError("");
+    try {
+      const updatedRecord =
+        await attendanceService.approveStationRecord(recordId);
+      const updatedRecords = records.map((record) =>
+        record._id === recordId ? updatedRecord : record,
+      );
+      setRecords(updatedRecords);
+      recordsSignature.current = getRecordsSignature(updatedRecords);
+      showToast("Station attendance approved.", "success");
+    } catch (approveError) {
+      setError(extractErrorMessage(approveError));
+    } finally {
+      setApprovingStationRecord(null);
+    }
+  };
+
+  const approveStationEntriesForDate = async () => {
+    const employee = employees.find((item) => item._id === employeeFilter);
+    const scope = employee
+      ? `${date} for ${employee.name} (${employee.employeeCode})`
+      : date;
+    if (
+      !window.confirm(
+        `Approve all pending station attendance entries for ${scope}?`,
+      )
+    ) {
+      return;
+    }
+    setIsApprovingStationBulk(true);
+    setError("");
+    try {
+      const approvedCount =
+        await attendanceService.approveStationRecordsForDate(
+          date,
+          employeeFilter || undefined,
+        );
+      showToast(
+        `${approvedCount} station attendance entr${approvedCount === 1 ? "y" : "ies"} approved.`,
+        approvedCount ? "success" : "info",
+      );
+      setRefreshKey((current) => current + 1);
+    } catch (approveError) {
+      setError(extractErrorMessage(approveError));
+    } finally {
+      setIsApprovingStationBulk(false);
     }
   };
 
@@ -413,7 +503,7 @@ const AttendanceSummary = () => {
             a monthly Excel register.
           </p>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(150px,1fr)_minmax(150px,1fr)_auto]">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(150px,1fr)_minmax(180px,1.2fr)_minmax(150px,1fr)_auto]">
           <InputField
             label="Attendance date"
             type="date"
@@ -423,6 +513,21 @@ const AttendanceSummary = () => {
               setPage(1);
             }}
           />
+          <SelectField
+            label="Employee filter"
+            value={employeeFilter}
+            onChange={(event) => {
+              setEmployeeFilter(event.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">All employees</option>
+            {employees.map((employee) => (
+              <option key={employee._id} value={employee._id}>
+                {employee.name} · {employee.employeeCode}
+              </option>
+            ))}
+          </SelectField>
           <InputField
             label="Export month"
             type="month"
@@ -468,6 +573,31 @@ const AttendanceSummary = () => {
             </p>
           </article>
         ))}
+      </section>
+
+      <section className="surface flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-sm font-semibold text-primary-900 dark:text-ink">
+            Station approvals
+          </h2>
+          <p className="mt-1 text-xs text-primary-500 dark:text-ink-muted">
+            Approve all pending station entries for {date}
+            {employeeFilter
+              ? ` for ${employees.find((item) => item._id === employeeFilter)?.name ?? "the selected employee"}`
+              : " across employees"}
+            .
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          isLoading={isApprovingStationBulk}
+          disabled={isLoading || isApprovingStationBulk}
+          onClick={() => void approveStationEntriesForDate()}
+        >
+          <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+          Approve all pending
+        </Button>
       </section>
 
       <section className="surface">
@@ -559,9 +689,21 @@ const AttendanceSummary = () => {
                           </div>
                         </td>
                         <td className="px-5 py-4">
-                          <span className="rounded-full bg-sky-100 px-2.5 py-1 text-xs font-medium text-sky-800 dark:bg-sky-950/40 dark:text-sky-200">
-                            {deviceLabel}
-                          </span>
+                          <div className="flex flex-col items-start gap-2">
+                            <span className="rounded-full bg-sky-100 px-2.5 py-1 text-xs font-medium text-sky-800 dark:bg-sky-950/40 dark:text-sky-200">
+                              {deviceLabel}
+                            </span>
+                            {record.stationApprovalStatus === "PENDING" && (
+                              <span className="text-xs font-medium text-amber-700 dark:text-amber-300">
+                                Pending station approval
+                              </span>
+                            )}
+                            {record.stationApprovalStatus === "APPROVED" && (
+                              <span className="text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                                Station approved
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="px-5 py-4">
                           <span className="rounded-full bg-primary-100 px-2.5 py-1 text-xs font-medium text-primary-700 dark:bg-night-raised dark:text-ink-soft">
@@ -569,15 +711,37 @@ const AttendanceSummary = () => {
                           </span>
                         </td>
                         <td className="px-5 py-4">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => startEditing(record)}
-                          >
-                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                            Edit
-                          </Button>
+                          <div className="flex flex-col items-start gap-2">
+                            {record.stationApprovalStatus === "PENDING" && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                isLoading={approvingStationRecord === record._id}
+                                disabled={Boolean(approvingStationRecord)}
+                                onClick={() =>
+                                  void approveStationEntry(record._id)
+                                }
+                              >
+                                <CheckCircle2
+                                  className="h-3.5 w-3.5"
+                                  aria-hidden="true"
+                                />
+                                Approve
+                              </Button>
+                            )}
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => startEditing(record)}
+                            >
+                              <Pencil
+                                className="h-3.5 w-3.5"
+                                aria-hidden="true"
+                              />
+                              Edit
+                            </Button>
+                          </div>
                         </td>
                       </tr>
                     ),
@@ -646,6 +810,16 @@ const AttendanceSummary = () => {
                           <span className="rounded-full bg-sky-100 px-2.5 py-1 text-xs font-medium text-sky-800 dark:bg-sky-950/40 dark:text-sky-200">
                             {deviceLabel}
                           </span>
+                          {record.stationApprovalStatus === "PENDING" && (
+                            <span className="mt-1 block text-xs font-medium text-amber-700 dark:text-amber-300">
+                              Pending station approval
+                            </span>
+                          )}
+                          {record.stationApprovalStatus === "APPROVED" && (
+                            <span className="mt-1 block text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                              Station approved
+                            </span>
+                          )}
                         </dd>
                       </div>
                       {(record.punchInFaceImageUrl ||
@@ -673,16 +847,32 @@ const AttendanceSummary = () => {
                         </div>
                       )}
                     </dl>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="mt-4"
-                      onClick={() => startEditing(record)}
-                    >
-                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                      Edit attendance
-                    </Button>
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      {record.stationApprovalStatus === "PENDING" && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          isLoading={approvingStationRecord === record._id}
+                          disabled={Boolean(approvingStationRecord)}
+                          onClick={() => void approveStationEntry(record._id)}
+                        >
+                          <CheckCircle2
+                            className="h-3.5 w-3.5"
+                            aria-hidden="true"
+                          />
+                          Approve
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => startEditing(record)}
+                      >
+                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                        Edit attendance
+                      </Button>
+                    </div>
                   </li>
                 ),
               )}

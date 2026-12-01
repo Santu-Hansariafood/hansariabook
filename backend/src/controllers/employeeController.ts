@@ -211,7 +211,10 @@ export const createEmployee = async (req, res) => {
   if (
     !isValidEmployeeName(name) ||
     !isValidEmployeeMobile(mobile) ||
-    !isValidPfUan(pfUan) ||
+    (pfUan !== undefined &&
+      pfUan !== null &&
+      typeof pfUan !== "string") ||
+    (normalizedPfUan && !isValidPfUan(normalizedPfUan)) ||
     !joiningDate ||
     !branchId ||
     !departmentId ||
@@ -222,7 +225,7 @@ export const createEmployee = async (req, res) => {
     throw {
       statusCode: 400,
       message:
-        "Enter a valid name, Indian mobile number, 12-digit PF UAN, joining date, branch, department, designation, shift, and employment type",
+        "Enter a valid name, Indian mobile number, joining date, branch, department, designation, shift, and employment type; PF UAN must contain 12 digits when provided",
     };
   }
   const normalizedEmail = normalizeEmployeeEmail(email);
@@ -361,7 +364,7 @@ export const createEmployee = async (req, res) => {
         ...(district && { district }),
         ...(state && { state }),
         ...(country && { country }),
-        pfUan: normalizedPfUan,
+        ...(normalizedPfUan && { pfUan: normalizedPfUan }),
         ...(esicNumber && { esicNumber }),
         ...(insuranceProvider && { insuranceProvider }),
         ...(insurancePolicyNumber && { insurancePolicyNumber }),
@@ -584,7 +587,7 @@ export const bulkImportEmployees = async (req, res) => {
       if (!isValidEmployeeMobile(mobileValue)) {
         throw new Error("Enter a valid Indian mobile number");
       }
-      if (!isValidPfUan(pfUan)) {
+      if (pfUan && !isValidPfUan(pfUan)) {
         throw new Error("PF UAN must contain exactly 12 digits");
       }
 
@@ -734,7 +737,7 @@ export const bulkImportEmployees = async (req, res) => {
         ...(readImportText(row, "country") && {
           country: readImportText(row, "country"),
         }),
-        pfUan,
+        ...(pfUan && { pfUan }),
         ...(readImportText(row, "esicNumber") && {
           esicNumber: readImportText(row, "esicNumber"),
         }),
@@ -1182,6 +1185,7 @@ export const updateEmployee = async (req, res) => {
     "district",
     "state",
     "country",
+    "pfUan",
     "esicNumber",
     "insuranceProvider",
     "insurancePolicyNumber",
@@ -1191,7 +1195,6 @@ export const updateEmployee = async (req, res) => {
     "name",
     "mobile",
     "email",
-    "pfUan",
     "joiningDate",
     "employmentType",
   ];
@@ -1214,7 +1217,7 @@ export const updateEmployee = async (req, res) => {
   if (mobile !== undefined && !isValidEmployeeMobile(mobile)) {
     throw { statusCode: 400, message: "Enter a valid Indian mobile number" };
   }
-  if (pfUan !== undefined && !isValidPfUan(normalizedPfUan)) {
+  if (normalizedPfUan && !isValidPfUan(normalizedPfUan)) {
     throw { statusCode: 400, message: "PF UAN must contain exactly 12 digits" };
   }
   if (

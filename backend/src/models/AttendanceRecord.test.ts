@@ -27,5 +27,16 @@ test("defaults selfie review statuses to not required", async () => {
 
   assert.equal(record.punchInSelfieReviewStatus, "NOT_REQUIRED");
   assert.equal(record.punchOutSelfieReviewStatus, "NOT_REQUIRED");
+  assert.equal(record.stationApprovalStatus, "NOT_REQUIRED");
+  await record.validate();
+});
+
+test("accepts station attendance pending approval", async () => {
+  const record = createAttendanceRecord({
+    punchInTime: new Date(),
+    punchInSource: "manual",
+    stationApprovalStatus: "PENDING",
+  });
+
   await record.validate();
 });

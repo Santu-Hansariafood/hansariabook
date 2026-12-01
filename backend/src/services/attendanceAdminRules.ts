@@ -14,6 +14,7 @@ export const attendanceRecordStatuses = [
   "WEEK_OFF",
   "HOLIDAY",
 ] as const;
+type AttendanceRecordStatus = (typeof attendanceRecordStatuses)[number];
 
 const isNonPunchStatus = (status: string) =>
   ["ABSENT", "LEAVE", "WEEK_OFF", "HOLIDAY"].includes(status);
@@ -125,6 +126,55 @@ export const buildAttendanceEditFields = (
     status,
     fineAmount: Math.round(fineAmount * 100) / 100,
   };
+};
+
+export const buildStationAttendanceFields = (
+  input: Record<string, unknown>,
+  date: Date,
+  shift?: {
+    startTime?: string;
+    endTime?: string;
+    gracePeriodMinutes?: number;
+    breakMinutes?: number;
+  } | null,
+  fineAmount = 0,
+) => {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    throw {
+      statusCode: 400,
+      message: "Station attendance details are required",
+    };
+  }
+  if (
+    input.punchInTime === undefined ||
+    input.punchInTime === null ||
+    input.punchInTime === ""
+  ) {
+    throw {
+      statusCode: 400,
+      message: "Punch-in time is required for a station entry",
+    };
+  }
+  const fields = buildAttendanceEditFields(
+    {
+      punchInTime: input.punchInTime,
+      punchOutTime: input.punchOutTime,
+      status: input.punchOutTime ? "PRESENT" : "IN_PROGRESS",
+      fineAmount,
+    },
+    date,
+    shift,
+  );
+  let status: AttendanceRecordStatus = "IN_PROGRESS";
+  if (fields.punchOutTime) {
+    status =
+      (fields.workingHours ?? 0) < 4
+        ? "HALF_DAY"
+        : fields.lateMinutes > 0
+          ? "LATE"
+          : "PRESENT";
+  }
+  return { ...fields, status };
 };
 
 const dateKey = (date: Date) => {

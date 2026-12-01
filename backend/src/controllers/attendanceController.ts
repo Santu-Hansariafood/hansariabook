@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import AttendanceRecord from "../models/AttendanceRecord";
 import Employee from "../models/Employee";
 import * as attendanceService from "../services/attendanceService";
@@ -17,6 +18,7 @@ import {
 import { meetsFaceMatchThreshold } from "../services/faceVerificationRules";
 import { readPagination } from "../utils/pagination";
 import { getIndiaBusinessDate } from "../utils/businessTime";
+import { isValidDateOnly } from "../utils/holidayValidation";
 import { requireEmployeeFacePunch } from "../utils/attendancePermissions";
 
 const readLocation = (value) => {
@@ -127,17 +129,18 @@ export const listAttendanceRecords = async (req, res) => {
       }),
   };
   if (typeof req.query.date === "string") {
-    const date = new Date(req.query.date);
-    if (Number.isNaN(date.getTime())) {
-      throw { statusCode: 400, message: "A valid date is required" };
+    if (!isValidDateOnly(req.query.date)) {
+      throw { statusCode: 400, message: "A valid attendance date is required" };
     }
-    date.setHours(0, 0, 0, 0);
+    const date = getIndiaBusinessDate(
+      new Date(`${req.query.date}T12:00:00.000Z`),
+    );
     const nextDate = new Date(date);
     nextDate.setDate(nextDate.getDate() + 1);
     Object.assign(filter, { date: { $gte: date, $lt: nextDate } });
   }
   const projection =
-    "_id tenantId employeeId date punchInTime punchOutTime punchInSource punchOutSource punchInSelfieReviewStatus punchOutSelfieReviewStatus status fineAmount overtimeMinutes" +
+    "_id tenantId employeeId date punchInTime punchOutTime punchInSource punchOutSource punchInSelfieReviewStatus punchOutSelfieReviewStatus stationApprovalStatus status fineAmount overtimeMinutes" +
     (includeFaceImages
       ? " +punchInFaceImagePath +punchOutFaceImagePath"
       : "");
@@ -187,7 +190,7 @@ export const getTodayAttendanceRecord = async (req, res) => {
     date: getIndiaBusinessDate(),
   })
     .select(
-      "date punchInTime punchOutTime status lateMinutes overtimeMinutes fineAmount locationTrackingConsentAt",
+      "date punchInTime punchOutTime status lateMinutes overtimeMinutes fineAmount locationTrackingConsentAt stationApprovalStatus",
     )
     .lean();
   res.set("Cache-Control", "private, no-store");
@@ -228,6 +231,61 @@ export const updateAttendanceRecord = async (req, res) => {
   res
     .status(200)
     .json({ success: true, data: await addAttendanceFaceImageUrls(record) });
+};
+
+export const saveStationAttendanceEntry = async (req, res) => {
+  const { employeeId, date, punchInTime, punchOutTime } = req.body ?? {};
+  if (typeof employeeId !== "string" || !employeeId) {
+    throw { statusCode: 400, message: "employeeId is required" };
+  }
+  if (!mongoose.isValidObjectId(employeeId)) {
+    throw { statusCode: 400, message: "employeeId must be a valid ID" };
+  }
+  if (!isValidDateOnly(date)) {
+    throw { statusCode: 400, message: "A valid attendance date is required" };
+  }
+  const record = await attendanceAdminService.saveStationAttendanceEntry(
+    req.user.tenantId,
+    employeeId,
+    date,
+    { punchInTime, punchOutTime },
+    req.user.userId,
+  );
+  res.set("Cache-Control", "private, no-store");
+  res.status(200).json({ success: true, data: record });
+};
+
+export const approveStationAttendance = async (req, res) => {
+  const record = await attendanceAdminService.approveStationAttendance(
+    req.user.tenantId,
+    req.params.id,
+    req.user.userId,
+  );
+  res.set("Cache-Control", "private, no-store");
+  res.status(200).json({ success: true, data: record });
+};
+
+export const approveStationAttendanceForDate = async (req, res) => {
+  const { date, employeeId } = req.body ?? {};
+  if (!isValidDateOnly(date)) {
+    throw { statusCode: 400, message: "A valid attendance date is required" };
+  }
+  if (
+    employeeId !== undefined &&
+    (typeof employeeId !== "string" ||
+      !mongoose.isValidObjectId(employeeId))
+  ) {
+    throw { statusCode: 400, message: "employeeId must be a valid ID" };
+  }
+  const approvedCount =
+    await attendanceAdminService.approveStationAttendanceForDate(
+      req.user.tenantId,
+      date,
+      req.user.userId,
+      employeeId,
+    );
+  res.set("Cache-Control", "private, no-store");
+  res.status(200).json({ success: true, data: { approvedCount } });
 };
 
 export const reviewAttendanceSelfie = async (req, res) => {

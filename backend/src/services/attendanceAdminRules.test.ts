@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   buildAttendanceEditFields,
+  buildStationAttendanceFields,
   buildMonthlyAttendanceRows,
 } from "./attendanceAdminRules";
 
@@ -56,6 +57,27 @@ test("admin attendance edits calculate overtime only for arrivals before shift t
     (error: { message?: string }) =>
       error.message === "Fine must be a non-negative amount",
   );
+});
+
+test("station entries validate a punch-in and calculate status for the selected date", () => {
+  const date = new Date("2026-03-20T00:00:00.000Z");
+  const fields = buildStationAttendanceFields(
+    { punchInTime: "08:30", punchOutTime: "18:00" },
+    date,
+    { startTime: "09:00", gracePeriodMinutes: 10 },
+  );
+  assert.equal(fields.status, "PRESENT");
+  assert.equal(fields.overtimeMinutes, 30);
+  assert.equal(fields.lateMinutes, 0);
+  assert.equal(fields.workingHours, 9.5);
+
+  const incomplete = buildStationAttendanceFields(
+    { punchInTime: "09:30", punchOutTime: "" },
+    date,
+    { startTime: "09:00", gracePeriodMinutes: 10 },
+  );
+  assert.equal(incomplete.status, "IN_PROGRESS");
+  assert.equal(incomplete.lateMinutes, 20);
 });
 
 test("monthly attendance rows include punch data, approved leave, and unmarked days", () => {

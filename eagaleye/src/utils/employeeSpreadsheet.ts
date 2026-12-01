@@ -186,7 +186,7 @@ export const downloadEmployeeTemplate = async () => {
     ],
     [
       "Required fields",
-      "Employee Name, Mobile, Email, 12-digit PF UAN, Aadhaar Number, PAN, Bank Account Number, IFSC Code, Secondary education record, Joining Date, Branch, Department, Designation, Shift, and Basic Salary (Monthly INR).",
+      "Employee Name, Mobile, Email, Aadhaar Number, PAN, Bank Account Number, IFSC Code, Joining Date, Branch, Department, Designation, Shift, and Basic Salary (Monthly INR).",
     ],
     [
       "Organization names",
@@ -202,11 +202,11 @@ export const downloadEmployeeTemplate = async () => {
     ],
     [
       "Education",
-      "Secondary requires Institution, Board / University, Passing Year, and Marks / CGPA. Higher Secondary, Graduation, and Masters are optional in the workbook; use the employee form to add other qualification types.",
+      "All education records are optional. If you provide a qualification, enter its Institution, Board / University, Passing Year, and Marks / CGPA.",
     ],
     [
       "Other identifiers",
-      "ESIC Number, Insurance Provider, and Insurance Policy Number are optional. PF UAN is required and must contain exactly 12 digits.",
+      "PF UAN, ESIC Number, Insurance Provider, and Insurance Policy Number are optional. If provided, PF UAN must contain exactly 12 digits.",
     ],
     [
       "Address",

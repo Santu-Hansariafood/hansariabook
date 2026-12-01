@@ -86,6 +86,9 @@ export const punchIn = async (
     ...(deviceType === "selfie" && {
       punchInSelfieReviewStatus: "PENDING" as const,
     }),
+    ...(deviceType === "manual" && {
+      stationApprovalStatus: "PENDING" as const,
+    }),
     ...(location && { punchInLocation: location }),
     ...(locationConsentAt && {
       punchInLocationConsentAt: locationConsentAt,
@@ -105,6 +108,9 @@ export const punchIn = async (
     }
     if (deviceType === "selfie") {
       existing.punchInSelfieReviewStatus = "PENDING";
+    }
+    if (deviceType === "manual") {
+      existing.stationApprovalStatus = "PENDING";
     }
     if (location) existing.punchInLocation = location;
     if (locationConsentAt) {
@@ -202,6 +208,9 @@ export const punchOut = async (
   }
   if (deviceType === "selfie") {
     record.punchOutSelfieReviewStatus = "PENDING";
+  }
+  if (deviceType === "manual") {
+    record.stationApprovalStatus = "PENDING";
   }
   record.workingHours = Math.round(workingHours * 100) / 100;
   record.overtimeMinutes = overtimeMinutes;

@@ -74,7 +74,7 @@ test("validates Aadhaar format and Verhoeff checksum", () => {
   assert.equal(isValidAadhaar("100000000009"), false);
 });
 
-test("validates required name, Indian mobile, PF UAN, PAN, and email formats", () => {
+test("validates name, Indian mobile, PF UAN, PAN, and email formats", () => {
   assert.equal(isValidEmployeeName("Mary-Jane O'Connor"), true);
   assert.equal(isValidEmployeeName("Employee123"), false);
   assert.equal(isValidEmployeeMobile("+91 9876543210"), true);
@@ -103,7 +103,7 @@ test("validates required private details and encrypts identifiers", () => {
   );
 });
 
-test("rejects invalid identifiers and incomplete education", () => {
+test("rejects invalid identifiers and incomplete supplied education", () => {
   assert.throws(
     () =>
       prepareEmployeePrivateData(
@@ -125,25 +125,41 @@ test("rejects invalid identifiers and incomplete education", () => {
       prepareEmployeePrivateData(
         {
           ...validPrivateData,
-          education: { ...validEducation, secondary: undefined },
+          education: {
+            ...validEducation,
+            secondary: {
+              ...validEducation.secondary,
+              institution: "",
+            },
+          },
         },
         true,
       ),
-    hasMessage("Secondary education details are required"),
+    hasMessage("Secondary institution is required"),
   );
 });
 
-test("accepts Secondary as the only required education record", () => {
+test("accepts any complete education record without requiring Secondary", () => {
   const data = prepareEmployeePrivateData(
     {
       ...validPrivateData,
-      education: { secondary: validEducation.secondary },
+      education: { graduation: validEducation.graduation },
     },
     true,
   );
 
-  assert.equal(data.education?.secondary?.passingYear, 2010);
+  assert.equal(data.education?.secondary, undefined);
+  assert.equal(data.education?.graduation?.passingYear, 2016);
   assert.equal(data.education?.additional?.length, 0);
+});
+
+test("accepts no education details for a new employee", () => {
+  const data = prepareEmployeePrivateData(
+    { ...validPrivateData, education: undefined },
+    true,
+  );
+
+  assert.equal(data.education, undefined);
 });
 
 test("validates additional education choices and retains partial edit input", () => {

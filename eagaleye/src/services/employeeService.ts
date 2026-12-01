@@ -58,7 +58,7 @@ export interface EmployeeInput {
   district?: string;
   state?: string;
   country?: string;
-  pfUan: string;
+  pfUan?: string;
   esicNumber?: string;
   insuranceProvider?: string;
   insurancePolicyNumber?: string;
@@ -128,7 +128,7 @@ export interface EmployeeImportRow {
   designationTitle: string;
   shiftName: string;
   employmentType: string;
-  pfUan: string;
+  pfUan?: string;
   esicNumber?: string;
   insuranceProvider?: string;
   insurancePolicyNumber?: string;

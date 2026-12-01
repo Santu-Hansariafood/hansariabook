@@ -5,6 +5,9 @@ import {
   getAttendanceRecord,
   getTodayAttendanceRecord,
   updateAttendanceRecord,
+  saveStationAttendanceEntry,
+  approveStationAttendance,
+  approveStationAttendanceForDate,
   punchIn,
   punchOut,
   punchWithFace,
@@ -107,6 +110,16 @@ router.post(
 );
 router.get("/muster-roll", authorize("admin", "hr"), getMusterRoll);
 router.get("/summary", authorize("admin", "hr"), getAttendanceSummary);
+router.post(
+  "/station-entry",
+  authorize("admin", "hr"),
+  saveStationAttendanceEntry,
+);
+router.patch(
+  "/station-approval/bulk",
+  authorize("admin", "hr"),
+  approveStationAttendanceForDate,
+);
 router.get("/today", getTodayAttendanceRecord);
 router.get(
   "/monthly-report",
@@ -116,6 +129,11 @@ router.get(
 router.get("/", listAttendanceRecords);
 router.get("/:id", getAttendanceRecord);
 router.put("/:id", authorize("admin", "hr"), updateAttendanceRecord);
+router.patch(
+  "/:id/station-approval",
+  authorize("admin", "hr"),
+  approveStationAttendance,
+);
 router.patch(
   "/:id/selfie-review",
   authorize("admin", "hr"),

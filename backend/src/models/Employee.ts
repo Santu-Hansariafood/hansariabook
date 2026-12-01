@@ -48,7 +48,7 @@ const additionalEducationRecordSchema = new mongoose.Schema(
 
 const educationSchema = new mongoose.Schema(
   {
-    secondary: { type: educationRecordSchema, required: true },
+    secondary: { type: educationRecordSchema },
     higherSecondary: { type: educationRecordSchema },
     graduation: { type: educationRecordSchema },
     masters: { type: educationRecordSchema },
@@ -123,7 +123,7 @@ const employeeSchema = new mongoose.Schema(
       district: { type: String, trim: true },
       state: { type: String, trim: true },
     },
-    education: { type: educationSchema, required: true, select: false },
+    education: { type: educationSchema, select: false },
     dateOfBirth: { type: Date },
     gender: { type: String, enum: ["FEMALE", "MALE", "NON_BINARY", "OTHER"] },
     bloodGroup: {
@@ -139,7 +139,6 @@ const employeeSchema = new mongoose.Schema(
     country: { type: String, trim: true, maxlength: 80, default: "India" },
     pfUan: {
       type: String,
-      required: true,
       trim: true,
       match: employeeFieldRegex.pfUan,
     },

@@ -56,6 +56,11 @@ const attendanceRecordSchema = new mongoose.Schema(
       enum: ["NOT_REQUIRED", "PENDING", "REVIEWED"],
       default: "NOT_REQUIRED",
     },
+    stationApprovalStatus: {
+      type: String,
+      enum: ["NOT_REQUIRED", "PENDING", "APPROVED"],
+      default: "NOT_REQUIRED",
+    },
     workingHours: { type: Number },
     overtimeMinutes: { type: Number },
     lateMinutes: { type: Number, default: 0 },

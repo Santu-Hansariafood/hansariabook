@@ -87,6 +87,22 @@ test("supports secondary-only education and optional additional qualifications",
   assert.equal(error?.errors["education.additional.0"], undefined);
 });
 
+test("allows education and PF UAN to be omitted but validates PF UAN when supplied", async () => {
+  const employeeWithoutOptionalDetails = new Employee();
+  const omittedDetailsError = await employeeWithoutOptionalDetails
+    .validate()
+    .then(() => null, (error) => error);
+
+  assert.equal(omittedDetailsError?.errors.education, undefined);
+  assert.equal(omittedDetailsError?.errors.pfUan, undefined);
+
+  const invalidPfUanEmployee = new Employee({ pfUan: "12345" });
+  const invalidPfUanError = await invalidPfUanEmployee
+    .validate()
+    .then(() => null, (error) => error);
+  assert.ok(invalidPfUanError?.errors.pfUan);
+});
+
 test("defaults new and legacy employees to face-only attendance", () => {
   const employee = new Employee();
   assert.equal(employee.attendanceMode, "FACE_ONLY");
