@@ -26,6 +26,8 @@ interface FaceEngine {
   detect(tensor: { dispose(): void }): Promise<{ face: FaceResult[] }>;
 }
 
+type FaceApiEngine = typeof import("@vladmandic/face-api");
+
 interface FaceChallengeDocument {
   _id: unknown;
   action: FaceChallengeAction;
@@ -35,10 +37,11 @@ const challengeLifetimeMs = 90_000;
 const maxFaceGuidanceChecks = 12;
 const faceGuidanceIntervalMs = 700;
 let faceEnginePromise: Promise<FaceEngine> | undefined;
+let faceApiEnginePromise: Promise<FaceApiEngine> | undefined;
 let faceInferenceQueue: Promise<void> = Promise.resolve();
 
 const serializeFaceInference = async <T>(
-  inference: () => Promise<T>,
+  inference: () => PromiseLike<T>,
 ): Promise<T> => {
   const previousInference = faceInferenceQueue;
   let releaseInference: () => void = () => undefined;
@@ -135,7 +138,7 @@ const createFaceEngine = async (): Promise<FaceEngine> => {
         enabled: true,
         detector: { enabled: true, rotation: false, maxDetected: 2 },
         mesh: { enabled: true },
-        description: { enabled: true },
+        description: { enabled: false },
         antispoof: { enabled: true },
         liveness: { enabled: true },
         emotion: { enabled: false },
@@ -153,6 +156,34 @@ const createFaceEngine = async (): Promise<FaceEngine> => {
   }
 };
 
+const createFaceApiEngine = async (): Promise<FaceApiEngine> => {
+  const faceApi = require(
+    "@vladmandic/face-api/dist/face-api.node-wasm.js",
+  ) as FaceApiEngine;
+  const tf = require("@tensorflow/tfjs") as typeof import("@tensorflow/tfjs");
+  const wasmBackend = require("@tensorflow/tfjs-backend-wasm") as {
+    setWasmPaths(path: string): void;
+  };
+  const wasmDirectory = path.dirname(
+    require.resolve("@tensorflow/tfjs-backend-wasm"),
+  );
+  wasmBackend.setWasmPaths(`${wasmDirectory}${path.sep}`);
+  await tf.setBackend("wasm");
+  await tf.ready();
+
+  const modelDirectory = path.resolve(
+    path.dirname(require.resolve("@vladmandic/face-api")),
+    "..",
+    "model",
+  );
+  await Promise.all([
+    faceApi.nets.tinyFaceDetector.loadFromDisk(modelDirectory),
+    faceApi.nets.faceLandmark68TinyNet.loadFromDisk(modelDirectory),
+    faceApi.nets.faceRecognitionNet.loadFromDisk(modelDirectory),
+  ]);
+  return faceApi;
+};
+
 const getFaceEngine = () => {
   if (!faceEnginePromise) {
     faceEnginePromise = createFaceEngine();
@@ -163,11 +194,26 @@ const getFaceEngine = () => {
   return faceEnginePromise;
 };
 
-export const initializeFaceVerification = async () => {
-  await getFaceEngine();
+const getFaceApiEngine = () => {
+  if (!faceApiEnginePromise) {
+    faceApiEnginePromise = createFaceApiEngine();
+    faceApiEnginePromise.catch(() => {
+      faceApiEnginePromise = undefined;
+    });
+  }
+  return faceApiEnginePromise;
 };
 
-const detectFacesInImage = async (image: Buffer) => {
+export const initializeFaceApi = async () => {
+  await getFaceApiEngine();
+};
+
+export const initializeFaceVerification = async () => {
+  await getFaceEngine();
+  await initializeFaceApi();
+};
+
+const decodeFaceImage = async (image: Buffer) => {
   let decoded: {
     data: Buffer;
     info: { width: number; height: number; channels: number };
@@ -197,9 +243,18 @@ const detectFacesInImage = async (image: Buffer) => {
       message: "The face image could not be read. Capture a new image and try again.",
     };
   }
+  return decoded;
+};
 
+const detectFacesInImage = async (image: Buffer) => {
+  const decoded = await decodeFaceImage(image);
   if (decoded.info.width < 160 || decoded.info.height < 160) {
-    return { faces: [] as FaceResult[], width: decoded.info.width, height: decoded.info.height };
+    return {
+      faces: [] as FaceResult[],
+      width: decoded.info.width,
+      height: decoded.info.height,
+      decoded,
+    };
   }
 
   const human = await getFaceEngine();
@@ -219,13 +274,64 @@ const detectFacesInImage = async (image: Buffer) => {
     faces: result.face,
     width: decoded.info.width,
     height: decoded.info.height,
+    decoded,
   };
+};
+
+const extractFaceApiDescriptors = async (decoded: {
+  data: Buffer;
+  info: { width: number; height: number; channels: number };
+}) => {
+  const faceApi = await getFaceApiEngine();
+  const tensor = faceApi.tf.tensor3d(
+    new Uint8Array(decoded.data),
+    [decoded.info.height, decoded.info.width, 3],
+    "int32",
+  );
+  try {
+    return await serializeFaceInference(async () =>
+      await faceApi
+        .detectAllFaces(
+          tensor,
+          new faceApi.TinyFaceDetectorOptions({
+            inputSize: 416,
+            scoreThreshold: 0.5,
+          }),
+        )
+        .withFaceLandmarks(true)
+        .withFaceDescriptors(),
+    );
+  } finally {
+    tensor.dispose();
+  }
+};
+
+export const extractFaceDescriptor = async (image: Buffer) => {
+  const decoded = await decodeFaceImage(image);
+  if (decoded.info.width < 160 || decoded.info.height < 160) {
+    throw {
+      statusCode: 400,
+      message: "The face image is too small or unclear. Move closer and try again.",
+    };
+  }
+  const results = await extractFaceApiDescriptors(decoded);
+  if (
+    results.length !== 1 ||
+    results[0].descriptor.length !== 128 ||
+    !Array.from(results[0].descriptor).every(Number.isFinite)
+  ) {
+    throw {
+      statusCode: 400,
+      message: "Keep exactly one face clearly visible in the image and try again.",
+    };
+  }
+  return Array.from(results[0].descriptor);
 };
 
 export const extractFaceFrame = async (
   image: Buffer,
 ): Promise<FaceVerificationFrame> => {
-  const { faces, width, height } = await detectFacesInImage(image);
+  const { faces, width, height, decoded } = await detectFacesInImage(image);
   if (width < 160 || height < 160) {
     throw {
       statusCode: 400,
@@ -240,8 +346,6 @@ export const extractFaceFrame = async (
   }
   const face = faces[0];
   if (
-    !face.embedding ||
-    face.embedding.length < 64 ||
     !face.rotation ||
     !Number.isFinite(face.rotation.angle.yaw) ||
     !Number.isFinite(face.rotation.angle.roll)
@@ -251,8 +355,19 @@ export const extractFaceFrame = async (
       message: "The face could not be read clearly. Adjust the lighting and try again.",
     };
   }
+  const descriptors = await extractFaceApiDescriptors(decoded);
+  if (
+    descriptors.length !== 1 ||
+    descriptors[0].descriptor.length !== 128 ||
+    !Array.from(descriptors[0].descriptor).every(Number.isFinite)
+  ) {
+    throw {
+      statusCode: 400,
+      message: "The face could not be matched clearly. Adjust the lighting and try again.",
+    };
+  }
   return {
-    embedding: face.embedding,
+    embedding: Array.from(descriptors[0].descriptor),
     real: face.real ?? Number.NaN,
     live: face.live ?? Number.NaN,
     yaw: face.rotation.angle.yaw,

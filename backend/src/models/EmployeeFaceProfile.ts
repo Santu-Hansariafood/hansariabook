@@ -4,6 +4,7 @@ interface EmployeeFaceProfileRecord {
   tenantId: mongoose.Types.ObjectId;
   employeeId: mongoose.Types.ObjectId;
   embedding: number[];
+  embeddingModel: string;
   profileImagePath: string | null;
   consentAt: Date;
   createdAt: Date;
@@ -19,11 +20,15 @@ const employeeFaceProfileSchema = new mongoose.Schema(
       required: true,
       validate: {
         validator: (value: number[]) =>
-          value.length >= 64 &&
-          value.length <= 4096 &&
+          value.length === 128 &&
           value.every(Number.isFinite),
-        message: "Face template must contain between 64 and 4096 finite numbers",
+        message: "Face template must contain 128 finite numbers",
       },
+    },
+    embeddingModel: {
+      type: String,
+      enum: ["human-v1", "face-api-v1"],
+      default: "human-v1",
     },
     profileImagePath: { type: String, default: null },
     consentAt: { type: Date, required: true },

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   assertFaceChallengeSequence,
+  calculateFaceSimilarity,
   getFaceCameraGuidance,
   meetsFaceMatchThreshold,
   type FaceVerificationFrame,
@@ -18,6 +19,17 @@ const frame = (
   live,
   yaw,
   roll,
+});
+
+test("scores face-api descriptors by Euclidean distance as a match percentage", () => {
+  const first = Array.from({ length: 128 }, () => 0);
+  const same = Array.from(first);
+  const fiftyPercent = Array.from(first);
+  fiftyPercent[0] = 0.5;
+
+  assert.equal(calculateFaceSimilarity(first, same), 1);
+  assert.equal(calculateFaceSimilarity(first, fiftyPercent), 0.5);
+  assert.equal(calculateFaceSimilarity(first, [0]), 0);
 });
 
 test("accepts three face frames when each match score is at least 50 percent", () => {
@@ -91,7 +103,7 @@ test("rejects a sequence that does not return to the starting pose", () => {
         "turn",
       ),
     (error: { message?: string }) =>
-      error.message?.toLowerCase().includes("movement prompt") ?? false,
+      error.message?.toLowerCase().includes("starting position") ?? false,
   );
 });
 

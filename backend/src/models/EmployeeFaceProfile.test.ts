@@ -11,15 +11,14 @@ const makeProfile = (embedding: number[]) =>
     consentAt: new Date(),
   });
 
-test("accepts a face template with 64 to 4096 finite values", async () => {
-  await makeProfile(Array(64).fill(0)).validate();
-  await makeProfile(Array(4096).fill(0)).validate();
+test("accepts a 128-value face-api descriptor", async () => {
+  await makeProfile(Array(128).fill(0)).validate();
 });
 
-test("rejects out-of-range and non-finite face templates", async () => {
-  await assert.rejects(makeProfile(Array(63).fill(0)).validate());
-  await assert.rejects(makeProfile(Array(4097).fill(0)).validate());
+test("rejects descriptors with an incorrect size or non-finite values", async () => {
+  await assert.rejects(makeProfile(Array(127).fill(0)).validate());
+  await assert.rejects(makeProfile(Array(129).fill(0)).validate());
   await assert.rejects(
-    makeProfile([...Array(64).fill(0), Number.POSITIVE_INFINITY]).validate(),
+    makeProfile([...Array(127).fill(0), Number.POSITIVE_INFINITY]).validate(),
   );
 });

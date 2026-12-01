@@ -31,7 +31,7 @@ type FaceScanStage = "idle" | "center" | "move" | "front" | "verifying";
 
 const faceScanStageOrder = ["center", "move", "front"] as const;
 const faceScanStageLabels = ["Look straight", "Move as shown", "Look straight"];
-const faceScanSettleMs = { center: 500, move: 2500, front: 700 } as const;
+const faceScanSettleMs = { center: 500, move: 3500, front: 1500 } as const;
 const maxFaceGuidanceAttempts = 10;
 
 const hasApiErrorCode = (error: unknown, code: string) => {

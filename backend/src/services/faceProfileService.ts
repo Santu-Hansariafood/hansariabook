@@ -7,8 +7,10 @@ import {
   isSpaceByteReferenceForScope,
   isSpaceByteStorageConfigured,
   isSpaceByteStorageReference,
+  fetchSpaceByteImageReference,
   uploadSpaceByteImage,
 } from "./spaceByteStorageService";
+import { calculateFaceSimilarity } from "./faceVerificationRules";
 
 type FaceProfileMetadata = {
   hasFaceProfile: boolean;
@@ -18,6 +20,7 @@ type FaceProfileMetadata = {
 
 const attendanceFaceBucket = "attendance-face-images";
 const employeeFaceBucket = "employee-face-profiles";
+export const faceEmbeddingModel = "face-api-v1";
 
 export const isFaceStorageConfigured = () =>
   isSpaceByteStorageConfigured() ||
@@ -26,24 +29,12 @@ export const isFaceStorageConfigured = () =>
 export const validateFaceEmbedding = (value: unknown) => {
   if (
     !Array.isArray(value) ||
-    value.length < 64 ||
-    value.length > 4096 ||
+    value.length !== 128 ||
     !value.every((item) => typeof item === "number" && Number.isFinite(item))
   ) {
-    throw { statusCode: 400, message: "A valid face template is required" };
+    throw { statusCode: 400, message: "A valid face-api face descriptor is required" };
   }
   return value as number[];
-};
-
-export const calculateFaceSimilarity = (first: number[], second: number[]) => {
-  if (first.length !== second.length || first.length < 64) return 0;
-  const squaredDistance = first.reduce((sum, value, index) => {
-    const difference = value - second[index];
-    return sum + difference * difference;
-  }, 0);
-  const distance = Math.round(100 * 25 * squaredDistance) / 100;
-  const normalized = (1 - Math.sqrt(distance) / 100 - 0.2) / 0.6;
-  return Math.round(100 * Math.max(0, Math.min(normalized, 1))) / 100;
 };
 
 const getStoredProfile = async (tenantId: string, employeeId: string) => {
@@ -52,12 +43,13 @@ const getStoredProfile = async (tenantId: string, employeeId: string) => {
       tenantId,
       employeeId,
     })
-      .select("embedding consentAt profileImagePath")
+      .select("embedding embeddingModel consentAt profileImagePath")
       .lean()
       .exec();
     return profile
       ? {
           embedding: profile.embedding,
+          embeddingModel: profile.embeddingModel ?? "human-v1",
           consentAt: profile.consentAt.toISOString(),
           profileImagePath: profile.profileImagePath ?? null,
         }
@@ -129,6 +121,40 @@ export const getFaceProfileImageUrl = async (
   return data.signedUrl;
 };
 
+export const downloadFaceProfileImage = async (
+  tenantId: string,
+  employeeId: string,
+  imagePath: string,
+) => {
+  const spaceByteScope = `employee-face-profiles/${tenantId}/${employeeId}`;
+  if (isSpaceByteReferenceForScope(imagePath, spaceByteScope)) {
+    return fetchSpaceByteImageReference(imagePath);
+  }
+  if (
+    isSpaceByteStorageReference(imagePath) ||
+    !imagePath.startsWith(`${tenantId}/${employeeId}/`)
+  ) {
+    throw {
+      statusCode: 500,
+      message: "Face profile image reference is invalid",
+    };
+  }
+  const { data, error } = await getSupabaseClient()
+    .storage.from(employeeFaceBucket)
+    .download(imagePath);
+  if (error || !data) {
+    console.error(
+      "Unable to download employee face profile image from Supabase:",
+      error?.message ?? "No image returned",
+    );
+    throw { statusCode: 502, message: "Unable to load the enrolled face photo" };
+  }
+  if (data.size > 5 * 1024 * 1024) {
+    throw { statusCode: 502, message: "Enrolled face photo exceeds the size limit" };
+  }
+  return Buffer.from(await data.arrayBuffer());
+};
+
 export const saveFaceProfile = async (
   tenantId: string,
   employeeId: string,
@@ -164,6 +190,7 @@ export const saveFaceProfile = async (
       {
         $set: {
           embedding,
+          embeddingModel: faceEmbeddingModel,
           consentAt: new Date(consentAt),
           profileImagePath: imagePath,
         },
@@ -405,6 +432,14 @@ export const verifyFaceProfiles = async (
   const profile = await getStoredProfile(tenantId, employeeId);
   if (!profile)
     throw { statusCode: 404, message: "No consented face profile is enrolled" };
+  if (profile.embeddingModel !== faceEmbeddingModel) {
+    throw {
+      statusCode: 409,
+      apiCode: "FACE_TEMPLATE_MIGRATION_REQUIRED",
+      message:
+        "The enrolled face template needs an update. Ask an administrator to complete the face-template migration.",
+    };
+  }
   const enrolled = validateFaceEmbedding(profile.embedding);
   return candidates.map((candidate) =>
     calculateFaceSimilarity(enrolled, candidate),

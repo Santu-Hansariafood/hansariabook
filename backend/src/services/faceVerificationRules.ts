@@ -18,6 +18,15 @@ export interface FaceCameraGuidance {
   message: string;
 }
 
+export const calculateFaceSimilarity = (first: number[], second: number[]) => {
+  if (first.length !== 128 || second.length !== 128) return 0;
+  const squaredDistance = first.reduce((sum, value, index) => {
+    const difference = value - second[index];
+    return sum + difference * difference;
+  }, 0);
+  return Math.round(100 * Math.max(0, 1 - Math.sqrt(squaredDistance))) / 100;
+};
+
 export const meetsFaceMatchThreshold = (similarities: number[]) =>
   similarities.length === 3 &&
   similarities.every(
@@ -91,11 +100,17 @@ export const assertFaceChallengeSequence = (
   const pose = action === "turn" ? "yaw" : "roll";
   const movement = Math.abs(frames[1][pose] - frames[0][pose]);
   const returnedToCenter = Math.abs(frames[2][pose] - frames[0][pose]);
-  if (movement < 0.2 || returnedToCenter > 0.18) {
+  if (movement < 0.2) {
     throw {
       statusCode: 403,
       message:
-        "The face movement prompt was not detected. Follow the prompt and try again.",
+        "The face movement prompt was not detected. Turn or tilt farther and try again.",
+    };
+  }
+  if (returnedToCenter > 0.18) {
+    throw {
+      statusCode: 403,
+      message: "Return your head to the starting position and try again.",
     };
   }
 };
