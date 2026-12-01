@@ -566,6 +566,24 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
           </div>
         </div>
 
+        {allowFace && !isPunchedOut && (
+          <label className="flex items-start gap-3 rounded-xl border border-primary-100 bg-white/70 p-3 text-sm leading-5 text-primary-600 dark:border-night-line dark:bg-night-panel/80 dark:text-ink-muted">
+            <input
+              className="mt-1 h-4 w-4 shrink-0 accent-primary-700 dark:accent-primary-400"
+              type="checkbox"
+              checked={faceConsent}
+              onChange={(event) => setFaceConsent(event.target.checked)}
+              disabled={Boolean(cameraStream)}
+            />
+            <span>
+              I consent to sending temporary camera frames to the backend for
+              AI face-position guidance and liveness verification. Guidance
+              frames are discarded; only the verified punch image is stored
+              privately for 90 days.
+            </span>
+          </label>
+        )}
+
         {!cameraStream && !isPunchedOut && (
           <div className="grid gap-3">
             {allowFace && (
@@ -576,6 +594,7 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
                   isLoading ||
                   isPunching ||
                   !attendanceMode ||
+                  !faceConsent ||
                   !faceProfile?.hasFaceProfile ||
                   !faceProfile.profileImageUrl ||
                   referencePhotoFailed
@@ -599,24 +618,6 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
               </Button>
             )}
           </div>
-        )}
-
-        {allowFace && !isPunchedOut && (
-          <label className="flex items-start gap-3 rounded-xl border border-primary-100 bg-white/70 p-3 text-sm leading-5 text-primary-600 dark:border-night-line dark:bg-night-panel/80 dark:text-ink-muted">
-            <input
-              className="mt-1 h-4 w-4 shrink-0 accent-primary-700 dark:accent-primary-400"
-              type="checkbox"
-              checked={faceConsent}
-              onChange={(event) => setFaceConsent(event.target.checked)}
-              disabled={Boolean(cameraStream)}
-            />
-            <span>
-              I consent to sending temporary camera frames to the backend for
-              AI face-position guidance and liveness verification. Guidance
-              frames are discarded; only the verified punch image is stored
-              privately for 90 days.
-            </span>
-          </label>
         )}
 
         {allowFace && faceProfile?.hasFaceProfile && !isPunchedOut && (
