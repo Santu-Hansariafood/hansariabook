@@ -306,6 +306,8 @@ export const createGoogleMeetEvent = async (
         : "",
     },
     input.notes,
+    input.agenda,
+    input.meetingLink,
   );
   const calendarPath = encodeURIComponent(calendarId);
   const eventUrl = `${GOOGLE_API_BASE}/calendars/${calendarPath}/events`;
@@ -326,12 +328,14 @@ export const createGoogleMeetEvent = async (
           email,
           displayName: name || undefined,
         })),
-        conferenceData: {
-          createRequest: {
-            requestId: randomUUID(),
-            conferenceSolutionKey: { type: "hangoutsMeet" },
+        ...(!input.meetingLink && {
+          conferenceData: {
+            createRequest: {
+              requestId: randomUUID(),
+              conferenceSolutionKey: { type: "hangoutsMeet" },
+            },
           },
-        },
+        }),
       }),
     },
     "Google Calendar could not create the meeting",
@@ -341,18 +345,27 @@ export const createGoogleMeetEvent = async (
   }
 
   let resolvedEvent = event;
-  for (let attempt = 0; attempt < 4 && !getMeetLink(resolvedEvent); attempt += 1) {
-    if (resolvedEvent.conferenceData?.createRequest?.status?.statusCode === "failure") {
-      break;
+  if (!input.meetingLink) {
+    for (
+      let attempt = 0;
+      attempt < 4 && !getMeetLink(resolvedEvent);
+      attempt += 1
+    ) {
+      if (
+        resolvedEvent.conferenceData?.createRequest?.status?.statusCode ===
+        "failure"
+      ) {
+        break;
+      }
+      await wait(750);
+      resolvedEvent = await googleRequest<GoogleCalendarEvent>(
+        `${eventUrl}/${encodeURIComponent(event.id)}?conferenceDataVersion=1`,
+        { headers: { Authorization: `Bearer ${accessToken}` } },
+        "Google Calendar could not retrieve the meeting link",
+      );
     }
-    await wait(750);
-    resolvedEvent = await googleRequest<GoogleCalendarEvent>(
-      `${eventUrl}/${encodeURIComponent(event.id)}?conferenceDataVersion=1`,
-      { headers: { Authorization: `Bearer ${accessToken}` } },
-      "Google Calendar could not retrieve the meeting link",
-    );
   }
-  const meetLink = getMeetLink(resolvedEvent);
+  const meetLink = input.meetingLink || getMeetLink(resolvedEvent);
   if (!meetLink || !resolvedEvent.htmlLink) {
     await deleteGoogleCalendarEvent(
       tenantId,

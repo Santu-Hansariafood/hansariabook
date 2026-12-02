@@ -17,6 +17,7 @@ const meetingSchema = new mongoose.Schema(
     googleEventLink: { type: String, required: true },
     meetLink: { type: String, required: true },
     title: { type: String, required: true, trim: true, maxlength: 120 },
+    agenda: { type: String, trim: true, maxlength: 120, default: "" },
     notes: { type: String, trim: true, maxlength: 8000, default: "" },
     startAt: { type: Date, required: true },
     endAt: { type: Date, required: true },

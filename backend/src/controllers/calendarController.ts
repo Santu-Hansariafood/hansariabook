@@ -149,6 +149,7 @@ export const createMeeting = async (req, res) => {
       createdBy: req.user.userId,
       ...googleEvent,
       title: input.title,
+      agenda: input.agenda,
       notes: input.notes,
       startAt: input.startAt,
       endAt: input.endAt,

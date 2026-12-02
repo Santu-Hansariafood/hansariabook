@@ -26,3 +26,15 @@ test("escapes user-provided notes and brand values before adding them to HTML", 
   assert.match(description, /A &amp; B/);
   assert.doesNotMatch(description, /<script>/);
 });
+
+test("includes and escapes the agenda and pasted meeting link in the invitation", () => {
+  const description = buildMeetingInvitationDescription(
+    { name: "Acme Ltd" },
+    "Bring the interview portfolio",
+    "<Interview>",
+    "https://meet.example.com/room-1",
+  );
+  assert.match(description, /&lt;Interview&gt;/);
+  assert.match(description, /https:\/\/meet\.example\.com\/room-1/);
+  assert.match(description, /Bring the interview portfolio/);
+});

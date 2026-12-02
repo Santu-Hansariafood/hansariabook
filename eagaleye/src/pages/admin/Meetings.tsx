@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { CalendarDays, ExternalLink, Link2, Video } from "lucide-react";
+import { CalendarDays, ExternalLink, Link2, Plus, Video, X } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
-import { InputField, TextareaField } from "../../components/ui/Field";
+import {
+  InputField,
+  SelectField,
+  TextareaField,
+} from "../../components/ui/Field";
 import Spinner from "../../components/ui/Spinner";
 import { useToast } from "../../context/ToastContext";
 import {
@@ -15,6 +19,7 @@ import {
 import { extractErrorMessage } from "../../utils/errorHandler";
 
 const TIME_ZONE = "Asia/Kolkata";
+const DEFAULT_AGENDAS = ["Interview", "General meeting", "Other"];
 
 const indiaInputValue = (date: Date) => {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -60,7 +65,12 @@ const Meetings = () => {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [title, setTitle] = useState("");
+  const [agenda, setAgenda] = useState(DEFAULT_AGENDAS[0]);
+  const [agendaOptions, setAgendaOptions] = useState(DEFAULT_AGENDAS);
+  const [newAgenda, setNewAgenda] = useState("");
+  const [showAddAgenda, setShowAddAgenda] = useState(false);
   const [notes, setNotes] = useState("");
+  const [meetingLink, setMeetingLink] = useState("");
   const [startAt, setStartAt] = useState(() =>
     indiaInputValue(new Date(Date.now() + 60 * 60 * 1000)),
   );
@@ -68,6 +78,7 @@ const Meetings = () => {
     indiaInputValue(new Date(Date.now() + 2 * 60 * 60 * 1000)),
   );
   const [selectedEmployeeIds, setSelectedEmployeeIds] = useState<string[]>([]);
+  const [employeeSearch, setEmployeeSearch] = useState("");
   const [externalEmailsText, setExternalEmailsText] = useState("");
 
   const loadPage = useCallback(async () => {
@@ -82,6 +93,14 @@ const Meetings = () => {
       setStatus(connection);
       setEmployees(employeeList);
       setMeetings(meetingList);
+      setAgendaOptions([
+        ...new Set([
+          ...DEFAULT_AGENDAS,
+          ...meetingList
+            .map((meeting) => meeting.agenda?.trim())
+            .filter((value): value is string => Boolean(value)),
+        ]),
+      ]);
     } catch (loadError) {
       setError(extractErrorMessage(loadError));
     } finally {
@@ -127,6 +146,22 @@ const Meetings = () => {
     );
   };
 
+  const addAgendaOption = () => {
+    const option = newAgenda.trim();
+    if (!option) return;
+    const existing = agendaOptions.find(
+      (currentOption) => currentOption.toLowerCase() === option.toLowerCase(),
+    );
+    if (existing) {
+      setAgenda(existing);
+    } else {
+      setAgendaOptions((current) => [...current, option]);
+      setAgenda(option);
+    }
+    setNewAgenda("");
+    setShowAddAgenda(false);
+  };
+
   const createMeeting = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setSaving(true);
@@ -138,7 +173,9 @@ const Meetings = () => {
         .filter(Boolean);
       await calendarService.createMeeting({
         title,
+        agenda,
         notes,
+        meetingLink,
         startAt: indiaInputToIso(startAt),
         endAt: indiaInputToIso(endAt),
         timeZone: TIME_ZONE,
@@ -146,8 +183,13 @@ const Meetings = () => {
         externalEmails,
       });
       setTitle("");
+      setAgenda(DEFAULT_AGENDAS[0]);
+      setNewAgenda("");
+      setShowAddAgenda(false);
       setNotes("");
+      setMeetingLink("");
       setSelectedEmployeeIds([]);
+      setEmployeeSearch("");
       setExternalEmailsText("");
       setMeetings(await calendarService.getMeetings());
       showToast("Meeting booked and invitations sent.", "success");
@@ -158,14 +200,23 @@ const Meetings = () => {
     }
   };
 
+  const selectedEmployees = employees.filter((employee) =>
+    selectedEmployeeIds.includes(employee._id),
+  );
+  const filteredEmployees = employees.filter((employee) =>
+    `${employee.name} ${employee.employeeCode}`
+      .toLowerCase()
+      .includes(employeeSearch.trim().toLowerCase()),
+  );
+
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <header className="rounded-2xl border border-primary-100 bg-gradient-to-br from-white to-secondary-50/60 p-5 dark:border-night-line dark:from-night-panel dark:to-night-raised sm:p-7">
         <p className="page-kicker">Workspace</p>
         <h1 className="page-title">Meetings</h1>
         <p className="page-subtitle max-w-2xl">
-          Book company meetings with Google Meet, invite employees or external
-          guests, and share notes through Google Calendar.
+          Book company meetings with Google Meet or a pasted meeting link,
+          invite employees or external guests, and send calendar invitations.
         </p>
       </header>
 
@@ -213,8 +264,9 @@ const Meetings = () => {
                   Book a meeting
                 </h2>
                 <p className="mt-1 text-sm text-primary-500 dark:text-ink-muted">
-                  Google Calendar will create the Meet link and email invitations
-                  to all selected attendees. Times use India Standard Time.
+                  Google Calendar emails invitations to selected employees and
+                  external guests. Paste a meeting link or leave it blank to
+                  generate a Google Meet link. Times use India Standard Time.
                 </p>
               </div>
               <form className="space-y-5" onSubmit={(event) => void createMeeting(event)}>
@@ -226,6 +278,64 @@ const Meetings = () => {
                     onChange={(event) => setTitle(event.target.value)}
                     maxLength={120}
                     required
+                  />
+                  <SelectField
+                    id="meeting-agenda"
+                    label="Agenda"
+                    value={agenda}
+                    onChange={(event) => setAgenda(event.target.value)}
+                    required
+                  >
+                    {agendaOptions.map((option) => (
+                      <option key={option} value={option}>
+                        {option}
+                      </option>
+                    ))}
+                  </SelectField>
+                  <div className="space-y-2">
+                    {showAddAgenda ? (
+                      <div className="flex items-end gap-2">
+                        <InputField
+                          id="meeting-new-agenda"
+                          label="New agenda option"
+                          value={newAgenda}
+                          onChange={(event) => setNewAgenda(event.target.value)}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") {
+                              event.preventDefault();
+                              addAgendaOption();
+                            }
+                          }}
+                          maxLength={120}
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={addAgendaOption}
+                          disabled={!newAgenda.trim()}
+                        >
+                          Add
+                        </Button>
+                      </div>
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setShowAddAgenda(true)}
+                      >
+                        <Plus className="h-4 w-4" aria-hidden="true" />
+                        Add agenda option
+                      </Button>
+                    )}
+                  </div>
+                  <InputField
+                    id="meeting-link"
+                    label="Meeting link (optional)"
+                    type="url"
+                    placeholder="https://..."
+                    hint="Paste an existing HTTPS meeting link, or leave blank to generate a Google Meet link."
+                    value={meetingLink}
+                    onChange={(event) => setMeetingLink(event.target.value)}
                   />
                   <InputField
                     id="meeting-start"
@@ -245,8 +355,8 @@ const Meetings = () => {
                   />
                   <TextareaField
                     id="meeting-external-emails"
-                    label="External invitee emails"
-                    hint="Separate addresses with commas, semicolons, or new lines."
+                    label="Interview candidates / other guest emails"
+                    hint="These guests receive the calendar invitation. Separate email addresses with commas, semicolons, or new lines."
                     value={externalEmailsText}
                     onChange={(event) => setExternalEmailsText(event.target.value)}
                     className="min-h-24"
@@ -266,34 +376,65 @@ const Meetings = () => {
                   <legend className="text-sm font-medium text-primary-800 dark:text-ink-soft">
                     Invite active employees ({selectedEmployeeIds.length} selected)
                   </legend>
-                  <div className="max-h-64 space-y-1 overflow-y-auto rounded-xl border border-primary-100 p-2 dark:border-night-line">
-                    {employees.length ? (
-                      employees.map((employee) => (
-                        <label
+                  <InputField
+                    id="meeting-employee-search"
+                    label="Find employees by name or employee code"
+                    type="search"
+                    value={employeeSearch}
+                    onChange={(event) => setEmployeeSearch(event.target.value)}
+                  />
+                  {selectedEmployees.length > 0 && (
+                    <div className="flex flex-wrap gap-2" aria-label="Selected employees">
+                      {selectedEmployees.map((employee) => (
+                        <span
                           key={employee._id}
-                          className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm hover:bg-primary-50 dark:hover:bg-night-raised"
+                          className="inline-flex items-center gap-1 rounded-full bg-primary-50 px-3 py-1 text-xs font-medium text-primary-800 dark:bg-night-raised dark:text-ink-soft"
                         >
-                          <input
-                            type="checkbox"
-                            checked={selectedEmployeeIds.includes(employee._id)}
-                            onChange={() => toggleEmployee(employee._id)}
-                            className="h-4 w-4 rounded border-primary-300 text-primary-700 focus:ring-secondary-400 dark:border-night-line dark:bg-night-raised"
-                          />
-                          <span className="min-w-0 flex-1">
-                            <span className="block font-medium text-primary-800 dark:text-ink-soft">
-                              {employee.name} · {employee.employeeCode}
-                            </span>
-                            <span className="block truncate text-xs text-primary-500 dark:text-ink-muted">
-                              {employee.email}
-                            </span>
-                          </span>
-                        </label>
-                      ))
-                    ) : (
+                          {employee.name}
+                          <button
+                            type="button"
+                            aria-label={`Remove ${employee.name}`}
+                            onClick={() => toggleEmployee(employee._id)}
+                            className="rounded-full p-0.5 hover:bg-primary-100 dark:hover:bg-night-panel"
+                          >
+                            <X className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <div className="max-h-64 space-y-1 overflow-y-auto rounded-xl border border-primary-100 p-2 dark:border-night-line">
+                    {!employees.length && (
                       <p className="p-3 text-sm text-primary-500 dark:text-ink-muted">
                         There are no active employees to invite.
                       </p>
                     )}
+                    {employees.length > 0 && filteredEmployees.length === 0 && (
+                      <p className="p-3 text-sm text-primary-500 dark:text-ink-muted">
+                        No employees match that search.
+                      </p>
+                    )}
+                    {filteredEmployees.map((employee) => (
+                      <label
+                        key={employee._id}
+                        className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm hover:bg-primary-50 dark:hover:bg-night-raised"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selectedEmployeeIds.includes(employee._id)}
+                          onChange={() => toggleEmployee(employee._id)}
+                          className="h-4 w-4 rounded border-primary-300 text-primary-700 focus:ring-secondary-400 dark:border-night-line dark:bg-night-raised"
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="block font-medium text-primary-800 dark:text-ink-soft">
+                            {employee.name} · {employee.employeeCode}
+                          </span>
+                          <span className="block truncate text-xs text-primary-500 dark:text-ink-muted">
+                            {employee.email}
+                          </span>
+                        </span>
+                      </label>
+                    ))}
                   </div>
                 </fieldset>
 
@@ -339,6 +480,11 @@ const Meetings = () => {
                         {meeting.notes}
                       </p>
                     )}
+                    {meeting.agenda && (
+                      <p className="text-sm text-primary-600 dark:text-ink-muted">
+                        Agenda: {meeting.agenda}
+                      </p>
+                    )}
                     <p className="text-xs text-primary-500 dark:text-ink-muted">
                       {meeting.attendees.length} invitee
                       {meeting.attendees.length === 1 ? "" : "s"}
@@ -353,7 +499,7 @@ const Meetings = () => {
                         className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-primary-900 px-4 py-2 text-sm font-medium text-white hover:bg-primary-800 dark:bg-primary-500"
                       >
                         <Video className="h-4 w-4" aria-hidden="true" />
-                        Join Google Meet
+                        Join meeting
                         <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                       </a>
                       <a

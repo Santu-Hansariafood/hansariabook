@@ -4,7 +4,9 @@ import { validateMeetingInput } from "./meetingValidation";
 
 const validMeeting = {
   title: "Weekly review",
+  agenda: "General meeting",
   notes: "Discuss project status",
+  meetingLink: "",
   startAt: "2027-01-15T10:00:00+05:30",
   endAt: "2027-01-15T11:00:00+05:30",
   timeZone: "Asia/Kolkata",
@@ -14,11 +16,46 @@ const validMeeting = {
 
 test("normalizes title and external invitee addresses", () => {
   const meeting = validateMeetingInput(
-    { ...validMeeting, title: " Weekly review ", externalEmails: [" Guest@Example.com "] },
+    {
+      ...validMeeting,
+      title: " Weekly review ",
+      agenda: " Interview ",
+      meetingLink: " https://meet.example.com/room-1 ",
+      externalEmails: [" Guest@Example.com "],
+    },
     Date.parse("2027-01-01T00:00:00Z"),
   );
   assert.equal(meeting.title, "Weekly review");
+  assert.equal(meeting.agenda, "Interview");
+  assert.equal(meeting.meetingLink, "https://meet.example.com/room-1");
   assert.deepEqual(meeting.externalEmails, ["guest@example.com"]);
+});
+
+test("rejects invalid or insecure pasted meeting links and oversized agendas", () => {
+  for (const meetingLink of [
+    "not-a-url",
+    "http://meet.example.com/room-1",
+    "https://user:password@meet.example.com/room-1",
+  ]) {
+    assert.throws(
+      () =>
+        validateMeetingInput(
+          { ...validMeeting, meetingLink },
+          Date.parse("2027-01-01T00:00:00Z"),
+        ),
+      (error: { message?: string }) =>
+        error.message?.includes("HTTPS URL") ?? false,
+    );
+  }
+  assert.throws(
+    () =>
+      validateMeetingInput(
+        { ...validMeeting, agenda: "a".repeat(121) },
+        Date.parse("2027-01-01T00:00:00Z"),
+      ),
+    (error: { message?: string }) =>
+      error.message?.includes("agenda") ?? false,
+  );
 });
 
 test("rejects meetings with invalid dates or a non-positive duration", () => {

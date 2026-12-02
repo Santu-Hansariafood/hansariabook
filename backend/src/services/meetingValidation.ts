@@ -2,7 +2,9 @@ import mongoose from "mongoose";
 
 export interface ValidatedMeetingInput {
   title: string;
+  agenda: string;
   notes: string;
+  meetingLink: string;
   startAt: Date;
   endAt: Date;
   timeZone: string;
@@ -23,7 +25,10 @@ export const validateMeetingInput = (
   }
   const body = value as Record<string, unknown>;
   const title = typeof body.title === "string" ? body.title.trim() : "";
+  const agenda = typeof body.agenda === "string" ? body.agenda.trim() : "";
   const notes = typeof body.notes === "string" ? body.notes.trim() : "";
+  const meetingLink =
+    typeof body.meetingLink === "string" ? body.meetingLink.trim() : "";
   if (
     typeof body.timeZone !== "undefined" &&
     typeof body.timeZone !== "string"
@@ -35,11 +40,41 @@ export const validateMeetingInput = (
   if (!title || title.length > 120) {
     return invalidMeeting("Meeting title is required and must be 120 characters or fewer");
   }
+  if (typeof body.agenda !== "undefined" && typeof body.agenda !== "string") {
+    return invalidMeeting("Meeting agenda must be text");
+  }
+  if (agenda.length > 120) {
+    return invalidMeeting("Meeting agenda must be 120 characters or fewer");
+  }
   if (typeof body.notes !== "undefined" && typeof body.notes !== "string") {
     return invalidMeeting("Meeting notes must be text");
   }
   if (notes.length > 8000) {
     return invalidMeeting("Meeting notes must be 8,000 characters or fewer");
+  }
+  if (
+    typeof body.meetingLink !== "undefined" &&
+    typeof body.meetingLink !== "string"
+  ) {
+    return invalidMeeting("Meeting link must be a URL");
+  }
+  if (meetingLink.length > 2048) {
+    return invalidMeeting("Meeting link must be 2,048 characters or fewer");
+  }
+  if (meetingLink) {
+    try {
+      const parsedLink = new URL(meetingLink);
+      if (
+        parsedLink.protocol !== "https:" ||
+        !parsedLink.hostname ||
+        parsedLink.username ||
+        parsedLink.password
+      ) {
+        return invalidMeeting("Meeting link must be a valid HTTPS URL");
+      }
+    } catch {
+      return invalidMeeting("Meeting link must be a valid HTTPS URL");
+    }
   }
 
   const dateTimeWithOffset =
@@ -122,7 +157,9 @@ export const validateMeetingInput = (
   }
   return {
     title,
+    agenda,
     notes,
+    meetingLink,
     startAt,
     endAt,
     timeZone,

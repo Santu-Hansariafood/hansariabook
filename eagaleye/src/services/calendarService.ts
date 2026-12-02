@@ -23,6 +23,7 @@ export interface MeetingAttendee {
 export interface CompanyMeeting {
   _id: string;
   title: string;
+  agenda: string;
   notes: string;
   startAt: string;
   endAt: string;
@@ -34,7 +35,9 @@ export interface CompanyMeeting {
 
 export interface CreateMeetingInput {
   title: string;
+  agenda: string;
   notes: string;
+  meetingLink: string;
   startAt: string;
   endAt: string;
   timeZone: string;
