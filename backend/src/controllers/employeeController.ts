@@ -42,6 +42,9 @@ import type { EmployeeEducation } from "../services/employeeRegistrationService"
 import { lookupIfsc } from "../services/ifscLookupService";
 import {
   employeeFieldRegex,
+  isValidEmployeeBloodGroup,
+  isValidEmployeeDateOfBirth,
+  isValidEmployeeGender,
   isValidEmployeeMobile,
   isValidEmployeeName,
   isValidPfUan,
@@ -50,10 +53,6 @@ import {
 
 const EMPLOYEE_PAGE_SIZE = 20;
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const isEmployeeGender = (
-  value: string,
-): value is "FEMALE" | "MALE" | "NON_BINARY" | "OTHER" =>
-  ["FEMALE", "MALE", "NON_BINARY", "OTHER"].includes(value);
 const isEmploymentType = (
   value: string,
 ): value is "FULL_TIME" | "PART_TIME" | "CONTRACT" | "INTERN" =>
@@ -208,11 +207,16 @@ export const createEmployee = async (req, res) => {
       message: "Upload employee profile photos using the profile-photo endpoint",
     };
   }
-  if (
-    bloodGroup !== undefined &&
-    bloodGroup !== "" &&
-    !["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].includes(bloodGroup)
-  ) {
+  if (!isValidEmployeeDateOfBirth(dateOfBirth)) {
+    throw {
+      statusCode: 400,
+      message: "Enter a valid date of birth that is not in the future",
+    };
+  }
+  if (!isValidEmployeeGender(gender)) {
+    throw { statusCode: 400, message: "Select a valid gender" };
+  }
+  if (!isValidEmployeeBloodGroup(bloodGroup)) {
     throw { statusCode: 400, message: "Select a valid blood group" };
   }
   if (
@@ -370,9 +374,9 @@ export const createEmployee = async (req, res) => {
         email: normalizedEmail,
         ...privateData,
         bankDetails,
-        ...(dateOfBirth && { dateOfBirth }),
-        ...(gender && { gender }),
-        ...(bloodGroup && { bloodGroup }),
+        dateOfBirth,
+        gender,
+        bloodGroup,
         ...(address && { address }),
         ...(village && { village }),
         ...(postOffice && { postOffice }),
@@ -628,7 +632,17 @@ export const bulkImportEmployees = async (req, res) => {
       }
 
       const joiningDate = readImportDate(row.joiningDate, "Joining date", true);
-      const dateOfBirth = readImportDate(row.dateOfBirth, "Date of birth");
+      const rawDateOfBirth = readImportText(row, "dateOfBirth");
+      if (!isValidEmployeeDateOfBirth(rawDateOfBirth)) {
+        throw new Error(
+          "Date of birth is required, must be a valid YYYY-MM-DD date, and cannot be in the future",
+        );
+      }
+      const dateOfBirth = readImportDate(
+        rawDateOfBirth,
+        "Date of birth",
+        true,
+      );
       const pinCode = readImportText(row, "pinCode");
       if (pinCode && !employeeFieldRegex.pinCode.test(pinCode)) {
         throw new Error("PIN code must contain exactly six digits");
@@ -636,13 +650,23 @@ export const bulkImportEmployees = async (req, res) => {
       const genderValue = readImportText(row, "gender")
         .toUpperCase()
         .replace(/[\s-]/g, "_");
-      let gender: "FEMALE" | "MALE" | "NON_BINARY" | "OTHER" | undefined;
-      if (genderValue) {
-        if (!isEmployeeGender(genderValue)) {
-          throw new Error(`Gender "${genderValue}" is not supported`);
-        }
-        gender = genderValue;
+      if (!isValidEmployeeGender(genderValue)) {
+        throw new Error(
+          genderValue
+            ? `Gender "${genderValue}" is not supported`
+            : "Gender is required",
+        );
       }
+      const gender = genderValue;
+      const bloodGroupValue = readImportText(row, "bloodGroup").toUpperCase();
+      if (!isValidEmployeeBloodGroup(bloodGroupValue)) {
+        throw new Error(
+          bloodGroupValue
+            ? `Blood group "${bloodGroupValue}" is not supported`
+            : "Blood group is required",
+        );
+      }
+      const bloodGroup = bloodGroupValue;
       const employmentType = (
         readImportText(row, "employmentType") || "FULL_TIME"
       )
@@ -762,8 +786,9 @@ export const bulkImportEmployees = async (req, res) => {
         status: "ACTIVE",
         isActive: true,
         createdBy: req.user.userId,
-        ...(dateOfBirth && { dateOfBirth }),
-        ...(gender && { gender }),
+        dateOfBirth,
+        gender,
+        bloodGroup,
         ...(readImportText(row, "address") && {
           address: readImportText(row, "address"),
         }),
@@ -1292,7 +1317,7 @@ export const updateEmployee = async (req, res) => {
     bloodGroup !== undefined &&
     bloodGroup !== null &&
     bloodGroup !== "" &&
-    !["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].includes(bloodGroup)
+    !isValidEmployeeBloodGroup(bloodGroup)
   ) {
     throw { statusCode: 400, message: "Select a valid blood group" };
   }

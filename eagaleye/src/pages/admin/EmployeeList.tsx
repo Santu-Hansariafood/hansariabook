@@ -62,6 +62,9 @@ import type { Employee, EmployeeBankDetails } from "../../types";
 import {
   employeeFieldRegex,
   isValidAadhaar,
+  isValidEmployeeBloodGroup,
+  isValidEmployeeDateOfBirth,
+  isValidEmployeeGender,
   isValidEmailAddress,
   isValidEmployeeMobile,
   isValidEmployeeName,
@@ -654,6 +657,21 @@ const EmployeeList = () => {
     }
     if (!isValidEmployeeMobile(form.emergencyContactNumber)) {
       setError("Enter a valid emergency contact number.");
+      return;
+    }
+    if (
+      !editingEmployee &&
+      !isValidEmployeeDateOfBirth(form.dateOfBirth)
+    ) {
+      setError("Enter a valid date of birth that is not in the future.");
+      return;
+    }
+    if (!editingEmployee && !isValidEmployeeGender(form.gender)) {
+      setError("Select a valid gender.");
+      return;
+    }
+    if (!editingEmployee && !isValidEmployeeBloodGroup(form.bloodGroup)) {
+      setError("Select a valid blood group.");
       return;
     }
     const pfUan = form.pfUan?.trim();
@@ -2096,52 +2114,34 @@ const EmployeeList = () => {
               </div>
             </section>
             <InputField
-              label={
-                <>
-                  Date of birth{" "}
-                  <span className="font-normal text-primary-400 dark:text-ink-faint">
-                    (optional)
-                  </span>
-                </>
-              }
+              label="Date of birth"
               type="date"
               max={new Date().toISOString().slice(0, 10)}
               value={form.dateOfBirth ?? ""}
               onChange={(event) =>
                 updateField("dateOfBirth", event.target.value)
               }
+              required={!editingEmployee}
             />
             <SelectField
-              label={
-                <>
-                  Gender{" "}
-                  <span className="font-normal text-primary-400 dark:text-ink-faint">
-                    (optional)
-                  </span>
-                </>
-              }
+              label="Gender"
               value={form.gender ?? ""}
               onChange={(event) => updateField("gender", event.target.value)}
+              required={!editingEmployee}
             >
-              <option value="">Prefer not to specify</option>
+              <option value="">Select gender</option>
               <option value="FEMALE">Female</option>
               <option value="MALE">Male</option>
               <option value="NON_BINARY">Non-binary</option>
               <option value="OTHER">Other</option>
             </SelectField>
             <SelectField
-              label={
-                <>
-                  Blood group{" "}
-                  <span className="font-normal text-primary-400 dark:text-ink-faint">
-                    (optional)
-                  </span>
-                </>
-              }
+              label="Blood group"
               value={form.bloodGroup ?? ""}
               onChange={(event) =>
                 updateField("bloodGroup", event.target.value)
               }
+              required={!editingEmployee}
             >
               <option value="">Select blood group</option>
               {["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map(

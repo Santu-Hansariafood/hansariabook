@@ -9,6 +9,9 @@ import {
 } from "./employeeRegistrationService";
 import {
   isValidAadhaar,
+  isValidEmployeeBloodGroup,
+  isValidEmployeeDateOfBirth,
+  isValidEmployeeGender,
   isValidEmployeeMobile,
   isValidEmployeeName,
   isValidPan,
@@ -84,6 +87,16 @@ test("validates name, Indian mobile, PF UAN, PAN, and email formats", () => {
   assert.equal(isValidPfUan("12345"), false);
   assert.equal(isValidPan("ABCDE1234F"), true);
   assert.equal(isValidPan("ABCDE12345"), false);
+});
+
+test("validates required employee date of birth, gender, and blood group values", () => {
+  assert.equal(isValidEmployeeDateOfBirth("2000-02-29"), true);
+  assert.equal(isValidEmployeeDateOfBirth("2001-02-29"), false);
+  assert.equal(isValidEmployeeDateOfBirth("2099-01-01"), false);
+  assert.equal(isValidEmployeeGender("FEMALE"), true);
+  assert.equal(isValidEmployeeGender(""), false);
+  assert.equal(isValidEmployeeBloodGroup("O+"), true);
+  assert.equal(isValidEmployeeBloodGroup("C+"), false);
 });
 
 test("validates required private details and encrypts identifiers", () => {

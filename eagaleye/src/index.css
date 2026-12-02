@@ -440,3 +440,8 @@
 .employee-id-card-portrait .employee-id-card-back-details {
   grid-template-columns: minmax(0, 1fr);
 }
+
+.employee-id-card-portrait .employee-id-card-office-address > p:last-child {
+  font-size: 5px;
+  line-height: 1.1;
+}

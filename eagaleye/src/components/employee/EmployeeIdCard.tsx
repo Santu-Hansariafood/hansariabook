@@ -547,13 +547,13 @@ const EmployeeIdCard = ({
                     )}
                   </div>
                 </div>
-                <p className="absolute bottom-[2mm] left-[3mm] right-[3mm] truncate border-t border-slate-200 pt-[1mm] text-[7px] text-slate-500">
-                  {branding.address || "Employee identification"}
+                <p className="absolute bottom-[2mm] left-[3mm] right-[3mm] border-t border-slate-200 pt-[1mm] text-center text-[6px] font-semibold uppercase tracking-[0.16em] text-slate-500">
+                  Employee identification
                 </p>
               </article>
 
               <article
-                className="employee-id-card-page relative overflow-hidden rounded-[3mm] border border-primary-200 bg-white px-[3mm] pt-[2.5mm] text-slate-900 shadow-lg"
+                className="employee-id-card-page employee-id-card-back relative flex flex-col overflow-hidden rounded-[3mm] border border-primary-200 bg-white px-[3mm] pt-[2.5mm] pb-[2mm] text-slate-900 shadow-lg"
                 data-orientation={orientation}
                 style={{
                   ...cardDimensions[orientation],
@@ -567,39 +567,50 @@ const EmployeeIdCard = ({
                 <div className="employee-id-card-back-details mt-[1.5mm] grid grid-cols-2 gap-x-[3mm] gap-y-[1mm] text-[7px] leading-tight">
                   {employee.mobile && (
                     <p className="truncate">
-                      <strong>Mobile:</strong> {employee.mobile}
+                      <strong>Employee mobile:</strong> {employee.mobile}
                     </p>
                   )}
                   {employee.email && (
                     <p className="truncate">
-                      <strong>Email:</strong> {employee.email}
+                      <strong>Employee email:</strong> {employee.email}
                     </p>
                   )}
                   {!employee.mobile && !employee.email && (
                     <p className="col-span-full">No phone or email provided.</p>
                   )}
                   <p className="truncate">
-                    <strong>Joined:</strong> {formatDate(employee.joiningDate)}
+                    <strong>Emergency:</strong>{" "}
+                    {employee.emergencyContactNumber || "—"}
                   </p>
                   <p className="truncate">
-                    <strong>Blood group:</strong> {employee.bloodGroup || "—"}
+                    <strong>Joined:</strong> {formatDate(employee.joiningDate)}
+                  </p>
+                  <p className="flex min-w-0 items-center gap-1">
+                    <strong>Blood:</strong>
+                    <span className="rounded-full bg-rose-50 px-[1.5mm] py-[0.5mm] font-bold text-rose-800">
+                      {employee.bloodGroup || "—"}
+                    </span>
                   </p>
                 </div>
                 {employeeAddress && (
                   <p className="mt-[1.5mm] line-clamp-2 text-[7px] leading-tight">
-                    <strong>Address:</strong> {employeeAddress}
+                    <strong>Employee address:</strong> {employeeAddress}
                   </p>
                 )}
-                <div className="absolute bottom-[2mm] left-[3mm] right-[3mm] flex items-end justify-between gap-2 border-t border-slate-200 pt-[1.5mm]">
+                <section className="employee-id-card-office-address mt-[1.5mm] min-h-0 flex-1 border-t border-slate-200 pt-[1mm]">
+                  <p className="text-[6px] font-bold uppercase tracking-[0.14em] text-primary-800">
+                    Office address
+                  </p>
+                  <p className="mt-[0.5mm] whitespace-pre-wrap break-words text-[6px] leading-[1.15] text-slate-600">
+                    {branding.address || "Office address not provided"}
+                  </p>
+                </section>
+                <div className="mt-[1mm] flex items-end justify-between gap-2 border-t border-slate-200 pt-[1.5mm]">
                   <div className="min-w-0 text-[6px] leading-tight text-slate-600">
                     <p className="truncate font-semibold text-primary-900">
                       {branding.name}
                     </p>
-                    <p className="truncate">
-                      {[branding.phone, branding.email]
-                        .filter(Boolean)
-                        .join(" · ") || branding.address}
-                    </p>
+                    <p className="truncate">Official employee identification</p>
                   </div>
                   <div className="shrink-0 text-center">
                     <svg

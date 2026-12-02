@@ -126,8 +126,9 @@ export interface EmployeeImportRow {
   mastersBoardOrUniversity: string;
   mastersPassingYear: string;
   mastersMarksOrGrade: string;
-  dateOfBirth?: string;
-  gender?: string;
+  dateOfBirth: string;
+  gender: string;
+  bloodGroup: string;
   address?: string;
   village?: string;
   postOffice?: string;

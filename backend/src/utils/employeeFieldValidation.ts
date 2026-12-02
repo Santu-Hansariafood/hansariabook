@@ -12,6 +12,26 @@ export const employeeFieldRegex = {
   passingYear: /^\d{4}$/,
 };
 
+export const employeeGenders = [
+  "FEMALE",
+  "MALE",
+  "NON_BINARY",
+  "OTHER",
+] as const;
+export type EmployeeGender = (typeof employeeGenders)[number];
+
+export const employeeBloodGroups = [
+  "A+",
+  "A-",
+  "B+",
+  "B-",
+  "AB+",
+  "AB-",
+  "O+",
+  "O-",
+] as const;
+export type EmployeeBloodGroup = (typeof employeeBloodGroups)[number];
+
 const aadhaarVerhoeffD = [
   [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
   [1, 2, 3, 4, 0, 6, 7, 8, 9, 5],
@@ -45,6 +65,34 @@ export const isValidEmployeeMobile = (value: unknown) =>
   employeeFieldRegex.mobile.test(
     typeof value === "string" ? value.trim() : "",
   );
+
+export const isValidEmployeeDateOfBirth = (value: unknown) => {
+  let date: Date;
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    date = new Date(`${value}T00:00:00.000Z`);
+  } else if (value instanceof Date) {
+    date = value;
+  } else {
+    return false;
+  }
+  if (Number.isNaN(date.getTime())) return false;
+
+  const dateOnly = date.toISOString().slice(0, 10);
+  if (typeof value === "string" && dateOnly !== value) return false;
+  return dateOnly <= new Date().toISOString().slice(0, 10);
+};
+
+export const isValidEmployeeGender = (
+  value: unknown,
+): value is EmployeeGender =>
+  typeof value === "string" &&
+  employeeGenders.some((gender) => gender === value);
+
+export const isValidEmployeeBloodGroup = (
+  value: unknown,
+): value is EmployeeBloodGroup =>
+  typeof value === "string" &&
+  employeeBloodGroups.some((bloodGroup) => bloodGroup === value);
 
 export const isValidPfUan = (value: unknown) =>
   typeof value === "string" && employeeFieldRegex.pfUan.test(value.trim());

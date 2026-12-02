@@ -30,7 +30,7 @@ vi.mock("../../services/companyBrandingService", () => ({
       id: "company-1",
       name: "Example Company",
       tagline: "People first",
-      address: "Example Street",
+      address: "77 Example Road,\nSector 4, Kolkata, West Bengal 700001",
       email: "hello@example.com",
       phone: "1234567890",
       logoUrl: "",
@@ -45,6 +45,8 @@ const employee: Employee = {
   name: "Example Employee",
   mobile: "9876543210",
   email: "employee@example.com",
+  emergencyContactNumber: "9876543211",
+  bloodGroup: "AB+",
   profilePhoto: "data:image/png;base64,AA==",
   joiningDate: "2024-01-15",
   branchId: "branch-1",
@@ -99,12 +101,27 @@ describe("EmployeeIdCard", () => {
     expect(
       screen.getByRole("article", { name: "Back of employee ID card" }),
     ).toHaveStyle({ width: "85.6mm", height: "53.98mm" });
-    expect(screen.getByText("Mobile:").parentElement).toHaveTextContent(
+    expect(
+      screen.getByText("Employee mobile:").parentElement,
+    ).toHaveTextContent(
       "9876543210",
     );
-    expect(screen.getByText("Email:").parentElement).toHaveTextContent(
+    expect(
+      screen.getByText("Employee email:").parentElement,
+    ).toHaveTextContent(
       "employee@example.com",
     );
+    expect(screen.getByText("Emergency:").parentElement).toHaveTextContent(
+      "9876543211",
+    );
+    expect(screen.getByText("Blood:").parentElement).toHaveTextContent("AB+");
+    expect(
+      screen.getByText("Office address").nextElementSibling,
+    ).toHaveTextContent(
+      "77 Example Road, Sector 4, Kolkata, West Bengal 700001",
+    );
+    expect(screen.queryByText("1234567890")).not.toBeInTheDocument();
+    expect(screen.queryByText("hello@example.com")).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("ID card orientation"), {
       target: { value: "portrait" },
     });
@@ -160,7 +177,7 @@ describe("EmployeeIdCard", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByText("No photo")).toBeInTheDocument();
-    expect(screen.queryByText("Email:")).not.toBeInTheDocument();
+    expect(screen.queryByText("Employee email:")).not.toBeInTheDocument();
     expect(
       screen.queryByLabelText("ID card orientation"),
     ).not.toBeInTheDocument();
