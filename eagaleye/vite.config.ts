@@ -3,6 +3,16 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig, loadEnv } from 'vite'
 
 const workspaceEnvDir = fileURLToPath(new URL('..', import.meta.url))
+const previewPortValue = process.env.PORT?.trim()
+const previewPort = previewPortValue ? Number(previewPortValue) : 9000
+
+if (
+  !Number.isInteger(previewPort) ||
+  previewPort < 1 ||
+  previewPort > 65535
+) {
+  throw new Error('PORT must be an integer between 1 and 65535')
+}
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
@@ -69,8 +79,10 @@ export default defineConfig(({ mode }) => {
       },
     },
     preview: {
-      port: 9000,
+      host: '0.0.0.0',
+      port: previewPort,
       strictPort: true,
+      allowedHosts: ['hansariabook.in'],
     },
   }
 })
