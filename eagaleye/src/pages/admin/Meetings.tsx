@@ -171,7 +171,7 @@ const Meetings = () => {
         .split(/[,\n;]/)
         .map((email) => email.trim())
         .filter(Boolean);
-      await calendarService.createMeeting({
+      const createdMeeting = await calendarService.createMeeting({
         title,
         agenda,
         notes,
@@ -192,9 +192,22 @@ const Meetings = () => {
       setEmployeeSearch("");
       setExternalEmailsText("");
       setMeetings(await calendarService.getMeetings());
-      showToast("Meeting booked and invitations sent.", "success");
+      showToast(
+        createdMeeting.googleEventId
+          ? "Meeting booked and Google Calendar invitations sent."
+          : "Meeting booked and invitation emails queued.",
+        "success",
+      );
     } catch (createError) {
-      setError(extractErrorMessage(createError));
+      const message = extractErrorMessage(createError);
+      setError(message);
+      if (message.includes("Meeting was saved")) {
+        try {
+          setMeetings(await calendarService.getMeetings());
+        } catch (refreshError) {
+          setError(`${message} ${extractErrorMessage(refreshError)}`);
+        }
+      }
     } finally {
       setSaving(false);
     }
@@ -208,6 +221,7 @@ const Meetings = () => {
       .toLowerCase()
       .includes(employeeSearch.trim().toLowerCase()),
   );
+  const canUseGoogleCalendar = Boolean(status?.configured && status.connected);
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -216,7 +230,7 @@ const Meetings = () => {
         <h1 className="page-title">Meetings</h1>
         <p className="page-subtitle max-w-2xl">
           Book company meetings with Google Meet or a pasted meeting link,
-          invite employees or external guests, and send calendar invitations.
+          invite employees or external guests, and email invitations.
         </p>
       </header>
 
@@ -238,17 +252,21 @@ const Meetings = () => {
                   Company Google Calendar
                 </h2>
                 <p className="mt-1 text-sm text-primary-500 dark:text-ink-muted">
-                  {status?.connected
-                    ? `Connected as ${status.accountEmail}`
+                  {canUseGoogleCalendar
+                    ? `Connected as ${status?.accountEmail ?? "company account"}`
                     : status?.configured
-                      ? "Connect the Google account that should own company meetings."
-                      : "Google Calendar is not configured by the platform administrator."}
+                      ? status.emailConfigured
+                        ? "Google Calendar is optional. Connect it for calendar events, or book with a pasted meeting link."
+                        : "Connect Google Calendar to send invitations, or configure SMTP email for pasted links."
+                      : status?.emailConfigured
+                        ? "Google Calendar is optional. Pasted Zoom or Google Meet links work with SMTP email."
+                        : "Google Calendar is optional. Configure SMTP email to send invitations with pasted links."}
                 </p>
               </div>
             </div>
             <Button
               type="button"
-              variant={status?.connected ? "outline" : "primary"}
+              variant={canUseGoogleCalendar ? "outline" : "primary"}
               isLoading={connecting}
               disabled={!status?.configured}
               onClick={() => void connectCalendar()}
@@ -257,16 +275,18 @@ const Meetings = () => {
             </Button>
           </Card>
 
-          {status?.connected && status.configured && (
-            <Card>
+          <Card>
               <div className="mb-5">
                 <h2 className="font-heading text-xl font-semibold text-primary-900 dark:text-ink">
                   Book a meeting
                 </h2>
                 <p className="mt-1 text-sm text-primary-500 dark:text-ink-muted">
-                  Google Calendar emails invitations to selected employees and
-                  external guests. Paste a meeting link or leave it blank to
-                  generate a Google Meet link. Times use India Standard Time.
+                  {canUseGoogleCalendar
+                    ? "Google Calendar emails invitations to selected employees and external guests. Paste a link or leave it blank to generate a Google Meet link."
+                    : status?.emailConfigured
+                      ? "Create the meeting here without Google Calendar. Paste a Zoom, Google Meet, or other HTTPS link; invitations are queued through SMTP email."
+                      : "Connect Google Calendar or configure SMTP email before sending meeting invitations."}{" "}
+                  Times use India Standard Time.
                 </p>
               </div>
               <form className="space-y-5" onSubmit={(event) => void createMeeting(event)}>
@@ -330,12 +350,17 @@ const Meetings = () => {
                   </div>
                   <InputField
                     id="meeting-link"
-                    label="Meeting link (optional)"
+                    label={`Meeting link${canUseGoogleCalendar ? " (optional)" : ""}`}
                     type="url"
                     placeholder="https://..."
-                    hint="Paste an existing HTTPS meeting link, or leave blank to generate a Google Meet link."
+                    hint={
+                      canUseGoogleCalendar
+                        ? "Paste an existing HTTPS link, or leave blank to generate a Google Meet link."
+                        : "Paste the link created in Zoom, Google Meet, or another service."
+                    }
                     value={meetingLink}
                     onChange={(event) => setMeetingLink(event.target.value)}
+                    required={!canUseGoogleCalendar}
                   />
                   <InputField
                     id="meeting-start"
@@ -439,14 +464,17 @@ const Meetings = () => {
                 </fieldset>
 
                 <div className="flex justify-end">
-                  <Button type="submit" isLoading={saving}>
+                  <Button
+                    type="submit"
+                    isLoading={saving}
+                    disabled={!canUseGoogleCalendar && !status?.emailConfigured}
+                  >
                     <CalendarDays className="h-4 w-4" aria-hidden="true" />
                     Book and send invitations
                   </Button>
                 </div>
               </form>
-            </Card>
-          )}
+          </Card>
 
           <section className="space-y-4">
             <div>
@@ -502,15 +530,17 @@ const Meetings = () => {
                         Join meeting
                         <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                       </a>
-                      <a
-                        href={meeting.googleEventLink}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-primary-200 px-4 py-2 text-sm font-medium text-primary-700 hover:bg-primary-50 dark:border-night-line dark:text-ink-soft dark:hover:bg-night-raised"
-                      >
-                        <Link2 className="h-4 w-4" aria-hidden="true" />
-                        Open calendar event
-                      </a>
+                      {meeting.googleEventLink && (
+                        <a
+                          href={meeting.googleEventLink}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-primary-200 px-4 py-2 text-sm font-medium text-primary-700 hover:bg-primary-50 dark:border-night-line dark:text-ink-soft dark:hover:bg-night-raised"
+                        >
+                          <Link2 className="h-4 w-4" aria-hidden="true" />
+                          Open calendar event
+                        </a>
+                      )}
                     </div>
                   </Card>
                 ))}

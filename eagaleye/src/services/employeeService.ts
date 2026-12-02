@@ -6,6 +6,7 @@ import type {
   EmployeeBankDetails,
   FaceProfileStatus,
   PaginatedResult,
+  UpcomingBirthday,
 } from "../types";
 
 export interface EmployeeEducationRecordInput {
@@ -190,6 +191,11 @@ const getEmployeePage = async (
 
 export const employeeService = {
   getAll: getEmployeePage,
+  getUpcomingBirthdays: async (): Promise<UpcomingBirthday[]> => {
+    const data = (await api.get("/api/employees/upcoming-birthdays")).data
+      ?.data;
+    return Array.isArray(data?.items) ? (data.items as UpcomingBirthday[]) : [];
+  },
   getAllPages: async (): Promise<Employee[]> => {
     const firstPage = await getEmployeePage(1);
     const employees = [...firstPage.items];

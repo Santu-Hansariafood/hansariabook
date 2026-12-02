@@ -3,6 +3,7 @@ import { api } from "./api";
 export interface CalendarConnectionStatus {
   configured: boolean;
   connected: boolean;
+  emailConfigured: boolean;
   accountEmail: string | null;
   connectedAt: string | null;
 }
@@ -29,7 +30,8 @@ export interface CompanyMeeting {
   endAt: string;
   timeZone: string;
   meetLink: string;
-  googleEventLink: string;
+  googleEventId?: string;
+  googleEventLink?: string;
   attendees: MeetingAttendee[];
 }
 

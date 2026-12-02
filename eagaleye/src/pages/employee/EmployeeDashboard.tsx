@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRight,
+  Cake,
   CalendarDays,
   ChevronDown,
   Clock3,
@@ -34,6 +35,7 @@ import type {
   LeaveRequest,
   Payslip,
   SalaryStructure,
+  UpcomingBirthday,
 } from "../../types";
 
 const formatRupees = (amount: number) =>
@@ -48,6 +50,20 @@ const leaveName = (balance: LeaveBalance) =>
 
 const formatJoined = (value?: string) =>
   value ? new Date(value).toLocaleDateString("en-IN") : "";
+
+const formatIndiaDateOnly = (value: string) =>
+  new Intl.DateTimeFormat("en-IN", {
+    day: "numeric",
+    month: "short",
+    timeZone: "Asia/Kolkata",
+  }).format(new Date(`${value}T12:00:00+05:30`));
+
+const birthdayCountdown = (daysUntil: number) =>
+  daysUntil === 0
+    ? "Today"
+    : daysUntil === 1
+      ? "Tomorrow"
+      : `In ${daysUntil} days`;
 
 interface LookupItem {
   _id: string;
@@ -155,6 +171,10 @@ const EmployeeDashboard = () => {
   const [holidaySummary, setHolidaySummary] = useState<HolidaySummary | null>(
     null,
   );
+  const [upcomingBirthdays, setUpcomingBirthdays] = useState<
+    UpcomingBirthday[]
+  >([]);
+  const [birthdayError, setBirthdayError] = useState("");
   const [loading, setLoading] = useState(true);
   const [downloadingPayslip, setDownloadingPayslip] = useState(false);
   const [departmentName, setDepartmentName] = useState("");
@@ -180,6 +200,13 @@ const EmployeeDashboard = () => {
       setLoading(true);
       setError("");
       try {
+        const upcomingBirthdayData = employeeService
+          .getUpcomingBirthdays()
+          .then((items) => ({ items, error: "" }))
+          .catch((birthdayLoadError) => ({
+            items: [] as UpcomingBirthday[],
+            error: extractErrorMessage(birthdayLoadError),
+          }));
         const [
           employeeData,
           balanceData,
@@ -191,6 +218,7 @@ const EmployeeDashboard = () => {
           scanData,
           departmentLookup,
           designationLookup,
+          birthdayData,
         ] = await Promise.all([
           employeeService.getById(user.employeeId),
           leaveBalanceService.getAll(),
@@ -206,6 +234,7 @@ const EmployeeDashboard = () => {
           api
             .get("/api/designations", { params: { page: 1, limit: 100 } })
             .catch(() => null),
+          upcomingBirthdayData,
         ]);
         if (!isCurrent) return;
         const departments = (departmentLookup?.data?.data?.items ??
@@ -237,6 +266,8 @@ const EmployeeDashboard = () => {
           : null;
         setRecentScans(scanData.items);
         setHolidaySummary(holidayData);
+        setUpcomingBirthdays(birthdayData.items);
+        setBirthdayError(birthdayData.error);
       } catch (loadError) {
         if (isCurrent) setError(extractErrorMessage(loadError));
       } finally {
@@ -319,6 +350,9 @@ const EmployeeDashboard = () => {
       ? "Punched in"
       : "Not punched in";
   const recentLeaves = leaveRequests.slice(0, 3);
+  const upcomingHolidays = holidaySummary?.upcoming ?? [];
+  const showBirthdayPanel =
+    upcomingBirthdays.length > 0 || Boolean(birthdayError);
   const profileRows: Array<[string, string]> = employee
     ? ([
         ["Employee code", employee.employeeCode],
@@ -474,6 +508,90 @@ const EmployeeDashboard = () => {
                 </Link>
               ))}
             </div>
+          </section>
+
+          <section
+            className={`grid gap-3 ${showBirthdayPanel ? "sm:grid-cols-2" : ""}`}
+            aria-label="Upcoming birthdays and holidays"
+          >
+            {showBirthdayPanel && (
+              <article className="surface space-y-4 p-4 sm:p-5">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-white to-pink-100 text-pink-700 shadow-lg shadow-primary-950/10 ring-1 ring-white/70 dark:from-night-panel dark:to-night-raised dark:text-pink-300">
+                    <Cake className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <p className="page-kicker">Coming up</p>
+                    <h2 className="font-heading text-lg font-semibold text-primary-900 dark:text-ink">
+                      Team birthdays
+                    </h2>
+                    <p className="text-xs text-primary-500 dark:text-ink-muted">
+                      Celebrations in the next 7 days
+                    </p>
+                  </div>
+                </div>
+                {birthdayError ? (
+                  <p role="status" className="text-sm text-rose-700 dark:text-rose-300">
+                    Upcoming birthdays could not be loaded: {birthdayError}
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-primary-100 dark:divide-night-line">
+                    {upcomingBirthdays.map((birthday) => (
+                      <li
+                        key={`${birthday.name}-${birthday.date}`}
+                        className="flex items-center justify-between gap-3 py-2.5 text-sm"
+                      >
+                        <span className="min-w-0 truncate font-medium text-primary-900 dark:text-ink">
+                          {birthday.name}
+                        </span>
+                        <span className="shrink-0 text-right text-primary-500 dark:text-ink-muted">
+                          {birthdayCountdown(birthday.daysUntil)} ·{" "}
+                          {formatIndiaDateOnly(birthday.date)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </article>
+            )}
+
+            <article className="surface space-y-4 p-4 sm:p-5">
+              <div className="flex items-center gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-white to-amber-100 text-amber-700 shadow-lg shadow-primary-950/10 ring-1 ring-white/70 dark:from-night-panel dark:to-night-raised dark:text-amber-300">
+                  <CalendarDays className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <div>
+                  <p className="page-kicker">Plan ahead</p>
+                  <h2 className="font-heading text-lg font-semibold text-primary-900 dark:text-ink">
+                    Upcoming holidays
+                  </h2>
+                  <p className="text-xs text-primary-500 dark:text-ink-muted">
+                    Company holidays
+                  </p>
+                </div>
+              </div>
+              {upcomingHolidays.length ? (
+                <ul className="divide-y divide-primary-100 dark:divide-night-line">
+                  {upcomingHolidays.map((holiday) => (
+                    <li
+                      key={holiday._id}
+                      className="flex items-center justify-between gap-3 py-2.5 text-sm"
+                    >
+                      <span className="min-w-0 truncate font-medium text-primary-900 dark:text-ink">
+                        {holiday.name}
+                      </span>
+                      <span className="shrink-0 text-primary-500 dark:text-ink-muted">
+                        {formatIndiaDateOnly(holiday.date)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="rounded-xl bg-primary-50 p-3 text-sm text-primary-600 dark:bg-night-raised dark:text-ink-muted">
+                  No upcoming holidays are scheduled.
+                </p>
+              )}
+            </article>
           </section>
 
           <section

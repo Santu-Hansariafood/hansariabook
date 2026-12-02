@@ -98,6 +98,13 @@ export interface Holiday {
 export interface HolidaySummary {
   year: number;
   remainingCount: number;
+  upcoming: Array<Pick<Holiday, "_id" | "name" | "date">>;
+}
+
+export interface UpcomingBirthday {
+  name: string;
+  date: string;
+  daysUntil: number;
 }
 
 export interface OfficePolicy {

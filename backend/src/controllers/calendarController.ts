@@ -6,11 +6,15 @@ import {
   consumeGoogleOAuthState,
   createGoogleOAuthUrl,
   createGoogleMeetEvent,
+  deleteGoogleCalendarEvent,
   getGoogleCalendarStatus,
   resolveMeetingAttendees,
 } from "../services/googleCalendarService";
 import { validateMeetingInput } from "../services/meetingValidation";
-import { deleteGoogleCalendarEvent } from "../services/googleCalendarService";
+import {
+  enqueueMeetingInvitationEmails,
+} from "../services/emailOutboxService";
+import { isEmailConfigured } from "../services/emailService";
 import { assertEmployeeAccess } from "../utils/hrEmployeeAccess";
 
 const getTenantId = (req): string => {
@@ -22,7 +26,10 @@ const getTenantId = (req): string => {
 
 export const getCalendarStatus = async (req, res) => {
   const status = await getGoogleCalendarStatus(getTenantId(req));
-  res.json({ success: true, data: status });
+  res.json({
+    success: true,
+    data: { ...status, emailConfigured: isEmailConfigured() },
+  });
 };
 
 export const startGoogleCalendarConnection = async (req, res) => {
@@ -124,6 +131,7 @@ export const listMeetingEmployees = async (req, res) => {
     tenantId: getTenantId(req),
     isActive: true,
     status: "ACTIVE",
+    email: { $type: "string", $regex: /\S/ },
     ...(req.user.role === "hr" && {
       _id: { $in: req.user.employeeIds ?? [] },
     }),
@@ -141,7 +149,28 @@ export const createMeeting = async (req, res) => {
     assertEmployeeAccess(req.user, employeeId),
   );
   const attendees = await resolveMeetingAttendees(tenantId, input);
-  const googleEvent = await createGoogleMeetEvent(tenantId, input, attendees);
+  const calendarStatus = await getGoogleCalendarStatus(tenantId);
+  const useGoogleCalendar =
+    calendarStatus.connected && calendarStatus.configured;
+  if (!useGoogleCalendar && !input.meetingLink) {
+    throw {
+      statusCode: 400,
+      message: "Paste a Zoom, Google Meet, or other HTTPS meeting link to book without Google Calendar",
+    };
+  }
+  if (!useGoogleCalendar && !isEmailConfigured()) {
+    throw {
+      statusCode: 503,
+      message: "Configure SMTP email delivery before booking meetings without Google Calendar",
+    };
+  }
+  const googleEvent: {
+    googleEventId?: string;
+    googleEventLink?: string;
+    meetLink: string;
+  } = useGoogleCalendar
+    ? await createGoogleMeetEvent(tenantId, input, attendees)
+    : { meetLink: input.meetingLink };
 
   try {
     const meeting = await Meeting.create({
@@ -156,16 +185,46 @@ export const createMeeting = async (req, res) => {
       timeZone: input.timeZone,
       attendees,
     });
+    if (!useGoogleCalendar) {
+      try {
+        await enqueueMeetingInvitationEmails(
+          tenantId,
+          meeting._id.toString(),
+          {
+            title: input.title,
+            agenda: input.agenda,
+            notes: input.notes,
+            startAt: input.startAt,
+            endAt: input.endAt,
+            timeZone: input.timeZone,
+            meetingLink: input.meetingLink,
+          },
+          attendees,
+        );
+      } catch (error) {
+        console.error("Meeting was saved but invitation emails could not be queued", {
+          tenantId,
+          meetingId: meeting._id.toString(),
+          errorName: error instanceof Error ? error.name : "ServiceError",
+        });
+        throw {
+          statusCode: 503,
+          message: "Meeting was saved, but invitation emails could not be queued. Contact your administrator before retrying.",
+        };
+      }
+    }
     res.status(201).json({ success: true, data: meeting });
   } catch (error) {
-    try {
-      await deleteGoogleCalendarEvent(tenantId, googleEvent.googleEventId);
-    } catch (cleanupError) {
-      console.error("Unable to remove the Google Calendar event after save failure", {
-        tenantId,
-        errorName:
-          cleanupError instanceof Error ? cleanupError.name : "ServiceError",
-      });
+    if (googleEvent.googleEventId) {
+      try {
+        await deleteGoogleCalendarEvent(tenantId, googleEvent.googleEventId);
+      } catch (cleanupError) {
+        console.error("Unable to remove the Google Calendar event after save failure", {
+          tenantId,
+          errorName:
+            cleanupError instanceof Error ? cleanupError.name : "ServiceError",
+        });
+      }
     }
     throw error;
   }

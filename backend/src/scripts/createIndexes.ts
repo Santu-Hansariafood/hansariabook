@@ -67,8 +67,49 @@ const indexedModels = [
   User,
 ];
 
+const migrateMeetingGoogleEventIndex = async () => {
+  const indexes = await Meeting.collection.indexes().catch((error: unknown) => {
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === 26
+    ) {
+      return [];
+    }
+    throw error;
+  });
+  const existing = indexes.find(
+    (index) => index.name === "tenant_google_event_unique",
+  );
+  if (!existing) return;
+  const expectedKey =
+    Object.keys(existing.key).length === 2 &&
+    existing.key.tenantId === 1 &&
+    existing.key.googleEventId === 1;
+  const expectedPartialFilter =
+    JSON.stringify(existing.partialFilterExpression) ===
+    JSON.stringify({ googleEventId: { $type: "string" } });
+  if (expectedKey && existing.unique && expectedPartialFilter) return;
+  if (
+    !expectedKey ||
+    !existing.unique ||
+    existing.partialFilterExpression ||
+    existing.sparse
+  ) {
+    throw new Error(
+      "Refusing to replace unexpected index Meeting.tenant_google_event_unique",
+    );
+  }
+  await Meeting.collection.dropIndex("tenant_google_event_unique");
+  console.log(
+    "Removed the previous Google event index before enabling local meetings",
+  );
+};
+
 const createIndexes = async () => {
   await connectDatabase();
+  await migrateMeetingGoogleEventIndex();
   for (const model of indexedModels) {
     await model.createIndexes();
     console.log(`Indexes ready: ${model.collection.collectionName}`);

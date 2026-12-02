@@ -15,6 +15,7 @@ import {
   updateEmployeeStatus,
   lookupEmployeeIfsc,
 } from "../controllers/employeeController";
+import { listUpcomingBirthdays } from "../controllers/birthdayController";
 import {
   emailEmployeeSignature,
   emailEmployeeLetter,
@@ -82,6 +83,11 @@ const uploadFaceProfileImage = (req, res, next) => {
 };
 
 router.use(authenticate);
+router.get(
+  "/upcoming-birthdays",
+  authorize("employee"),
+  listUpcomingBirthdays,
+);
 router.get("/ifsc", authorize("admin", "hr"), lookupEmployeeIfsc);
 router.get("/", authorize("admin", "hr"), listEmployees);
 router.post("/bulk", authorize("admin"), bulkImportEmployees);

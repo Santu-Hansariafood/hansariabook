@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import AttendanceRecord from "../models/AttendanceRecord";
 import EmailOutbox from "../models/EmailOutbox";
 import Employee from "../models/Employee";
@@ -103,6 +103,93 @@ const enqueueOfficePolicyForEmployees = async (policy, employees) => {
       };
     });
 
+  if (!operations.length) return 0;
+  return ignoreDuplicateBulkWrites(operations);
+};
+
+interface MeetingInvitationDetails {
+  title: string;
+  agenda: string;
+  notes: string;
+  startAt: Date;
+  endAt: Date;
+  timeZone: string;
+  meetingLink: string;
+}
+
+interface MeetingInvitationAttendee {
+  email: string;
+  name: string;
+}
+
+export const buildMeetingInvitationEmail = (
+  meeting: MeetingInvitationDetails,
+  attendee: MeetingInvitationAttendee,
+) => {
+  const dateFormatter = new Intl.DateTimeFormat("en-IN", {
+    dateStyle: "full",
+    timeStyle: "short",
+    timeZone: meeting.timeZone,
+  });
+  const start = dateFormatter.format(meeting.startAt);
+  const end = dateFormatter.format(meeting.endAt);
+  const greeting = attendee.name ? `Hello ${attendee.name},` : "Hello,";
+  const agendaText = meeting.agenda ? `\nAgenda: ${meeting.agenda}` : "";
+  const notesText = meeting.notes ? `\n\nDetails:\n${meeting.notes}` : "";
+  const subject = `Meeting invitation: ${meeting.title}`;
+  const text = `${greeting}\n\nYou are invited to ${meeting.title}.${agendaText}\n\nWhen: ${start} to ${end}\nJoin meeting: ${meeting.meetingLink}${notesText}\n\nHansaria Book`;
+  const html = renderBrandedEmail({
+    eyebrow: "Meeting invitation",
+    heading: meeting.title,
+    preheader: meeting.agenda || "You are invited to a meeting",
+    bodyHtml: [
+      `<p style="margin:0 0 14px">${escapeHtml(greeting)}</p>`,
+      meeting.agenda
+        ? `<p style="margin:0 0 14px"><strong>Agenda:</strong> ${escapeHtml(meeting.agenda)}</p>`
+        : "",
+      `<p style="margin:0 0 14px"><strong>When:</strong> ${escapeHtml(start)} – ${escapeHtml(end)}</p>`,
+      `<p style="margin:0 0 14px"><a href="${escapeHtml(meeting.meetingLink)}" style="display:inline-block;padding:12px 18px;border-radius:10px;background:#102a43;color:#fff;text-decoration:none;font-weight:700">Join meeting</a></p>`,
+      meeting.notes
+        ? `<p style="margin:0;white-space:pre-wrap">${escapeHtml(meeting.notes)}</p>`
+        : "",
+    ].join(""),
+    footerHtml: "Hansaria Book · Meeting invitation",
+  });
+  return { subject, text, html };
+};
+
+export const enqueueMeetingInvitationEmails = async (
+  tenantId: string,
+  meetingId: string,
+  meeting: MeetingInvitationDetails,
+  attendees: MeetingInvitationAttendee[],
+) => {
+  const operations = attendees.map((attendee) => {
+    const recipient = attendee.email.trim().toLowerCase();
+    const dedupeKey = `meeting-invite-${meetingId}-${createHash("sha256")
+      .update(recipient)
+      .digest("hex")}`;
+    const message = buildMeetingInvitationEmail(meeting, attendee);
+    return {
+      updateOne: {
+        filter: { tenantId, dedupeKey },
+        update: {
+          $setOnInsert: {
+            tenantId,
+            meetingId,
+            type: "MEETING_INVITE",
+            dedupeKey,
+            recipient,
+            ...message,
+            status: "PENDING",
+            attempts: 0,
+            nextAttemptAt: new Date(),
+          },
+        },
+        upsert: true,
+      },
+    };
+  });
   if (!operations.length) return 0;
   return ignoreDuplicateBulkWrites(operations);
 };

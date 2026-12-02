@@ -6,12 +6,12 @@ const emailOutboxSchema = new mongoose.Schema(
     employeeId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Employee",
-      required: true,
     },
+    meetingId: { type: mongoose.Schema.Types.ObjectId, ref: "Meeting" },
     type: {
       type: String,
       required: true,
-      enum: ["OFFICE_POLICY", "LATE_WARNING"],
+      enum: ["OFFICE_POLICY", "LATE_WARNING", "MEETING_INVITE"],
     },
     dedupeKey: { type: String, required: true, maxlength: 200 },
     recipient: {

@@ -32,11 +32,23 @@ const getRequestedYear = (value: unknown, fallback: number) => {
 export const getHolidaySummary = async (req, res) => {
   const today = getIndiaDate(new Date());
   const year = Number(today.slice(0, 4));
-  const remainingCount = await Holiday.countDocuments({
-    tenantId: req.user.tenantId,
-    date: { $gte: today, $lte: `${year}-12-31` },
-  });
-  res.status(200).json({ success: true, data: { year, remainingCount } });
+  const [remainingCount, upcoming] = await Promise.all([
+    Holiday.countDocuments({
+      tenantId: req.user.tenantId,
+      date: { $gte: today, $lte: `${year}-12-31` },
+    }),
+    Holiday.find({
+      tenantId: req.user.tenantId,
+      date: { $gte: today },
+    })
+      .select("_id name date")
+      .sort({ date: 1 })
+      .limit(5)
+      .lean(),
+  ]);
+  res
+    .status(200)
+    .json({ success: true, data: { year, remainingCount, upcoming } });
 };
 
 export const listHolidays = async (req, res) => {

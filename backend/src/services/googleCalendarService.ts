@@ -432,6 +432,12 @@ export const resolveMeetingAttendees = async (
       message: "One or more selected employees are not active in this workspace",
     };
   }
+  if (employees.some((employee) => !employee.email?.trim())) {
+    throw {
+      statusCode: 400,
+      message: "Every selected employee must have an email address to receive meeting invitations",
+    };
+  }
   const employeeAttendees = employees.map((employee) => ({
     email: employee.email.toLowerCase(),
     name: employee.name,
