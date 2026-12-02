@@ -3,6 +3,8 @@ import {
   employeeFieldRegex,
   isValidAadhaar,
   isValidEmailAddress,
+  isValidEmployeeMobile,
+  isValidEmployeeName,
   isValidIfsc,
   isValidPan,
 } from "../utils/employeeFieldValidation";
@@ -34,6 +36,13 @@ export interface EmployeeEducation {
   masters?: EmployeeEducationRecord;
   additional?: EmployeeAdditionalEducation[];
 }
+
+export type EmployeeHighestEducation =
+  | "NONE"
+  | "SECONDARY"
+  | "HIGHER_SECONDARY"
+  | "GRADUATION"
+  | "MASTERS";
 
 export interface EmployeeBankDetails {
   ifscCode: string;
@@ -244,6 +253,46 @@ const readEducation = (value: unknown): EmployeeEducation | undefined => {
   return education;
 };
 
+const highestEducationValues: EmployeeHighestEducation[] = [
+  "NONE",
+  "SECONDARY",
+  "HIGHER_SECONDARY",
+  "GRADUATION",
+  "MASTERS",
+];
+
+const inferHighestEducation = (
+  education: EmployeeEducation | undefined,
+): EmployeeHighestEducation | undefined => {
+  if (education?.masters) return "MASTERS";
+  if (education?.graduation) return "GRADUATION";
+  if (education?.higherSecondary) return "HIGHER_SECONDARY";
+  if (education?.secondary) return "SECONDARY";
+  return undefined;
+};
+
+export const prepareEmployeeContactData = (body: Record<string, unknown>) => {
+  const guardianName = readIdentityField(
+    body,
+    "guardianName",
+    "Guardian name",
+    true,
+  );
+  const emergencyContactNumber = readIdentityField(
+    body,
+    "emergencyContactNumber",
+    "Emergency contact number",
+    true,
+  );
+  if (!isValidEmployeeName(guardianName)) {
+    invalidInput("Enter a valid guardian name");
+  }
+  if (!isValidEmployeeMobile(emergencyContactNumber)) {
+    invalidInput("Enter a valid emergency contact number");
+  }
+  return { guardianName, emergencyContactNumber };
+};
+
 export const normalizeEmployeeEmail = (value: unknown) => {
   if (typeof value !== "string" || value.trim() === "") {
     return invalidInput("Email is required");
@@ -290,7 +339,44 @@ export const prepareEmployeePrivateData = (
     invalidInput("Enter a valid 11-character IFSC code");
   }
 
-  const education = readEducation(body.education);
+  const submittedEducation = readEducation(body.education);
+  const highestEducation =
+    body.highestEducation === undefined || body.highestEducation === ""
+      ? inferHighestEducation(submittedEducation)
+      : highestEducationValues.find(
+          (level) => level === body.highestEducation,
+        );
+  if (
+    body.highestEducation !== undefined &&
+    body.highestEducation !== "" &&
+    !highestEducation
+  ) {
+    invalidInput("Select a valid highest education level");
+  }
+  const selectedHighestEducation = highestEducation ?? undefined;
+  const formalEducationLevels = [
+    "secondary",
+    "higherSecondary",
+    "graduation",
+    "masters",
+  ] as const;
+  if (selectedHighestEducation === "NONE" && submittedEducation) {
+    invalidInput("Education details must be empty when No education is selected");
+  }
+  if (selectedHighestEducation && selectedHighestEducation !== "NONE") {
+    const selectedRank = highestEducationValues.indexOf(
+      selectedHighestEducation,
+    );
+    formalEducationLevels.forEach((key, index) => {
+      if (index + 1 > selectedRank && submittedEducation?.[key]) {
+        invalidInput(
+          `${key} details cannot be above the selected highest education level`,
+        );
+      }
+    });
+  }
+  const education =
+    selectedHighestEducation === "NONE" ? undefined : submittedEducation;
   return {
     ...(aadhaar && { aadhaarEncrypted: encryptEmployeePrivateValue(aadhaar) }),
     ...(pan && { panEncrypted: encryptEmployeePrivateValue(pan) }),
@@ -300,5 +386,8 @@ export const prepareEmployeePrivateData = (
     }),
     ...(ifscCode && { ifscCode }),
     ...(education && { education }),
+    ...(selectedHighestEducation && {
+      highestEducation: selectedHighestEducation,
+    }),
   };
 };

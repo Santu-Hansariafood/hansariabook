@@ -234,12 +234,14 @@ export const getMusterRoll = async (
   year,
   branchId,
   departmentId,
+  assignedEmployeeIds?: string[],
 ) => {
   const startDate = new Date(year, month - 1, 1);
   const endDate = new Date(year, month, 0, 23, 59, 59);
 
   const employeeFilter = {
     tenantId,
+    ...(assignedEmployeeIds && { _id: { $in: assignedEmployeeIds } }),
     ...(branchId && { branchId }),
     ...(departmentId && { departmentId }),
   };
@@ -276,11 +278,17 @@ export const getMusterRoll = async (
   return { month, year, employees: grid };
 };
 
-export const getAttendanceSummary = async (tenantId, date, branchId) => {
+export const getAttendanceSummary = async (
+  tenantId,
+  date,
+  branchId,
+  assignedEmployeeIds?: string[],
+) => {
   const targetDate = startOfDay(date ? new Date(date) : undefined);
   const employeeFilter = {
     tenantId,
     isActive: true,
+    ...(assignedEmployeeIds && { _id: { $in: assignedEmployeeIds } }),
     ...(branchId && { branchId }),
   };
   const totalEmployees = await Employee.countDocuments(employeeFilter);

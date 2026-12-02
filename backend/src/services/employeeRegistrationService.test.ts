@@ -4,6 +4,7 @@ import { after, test } from "node:test";
 import {
   encryptEmployeePrivateValue,
   normalizeEmployeeEmail,
+  prepareEmployeeContactData,
   prepareEmployeePrivateData,
 } from "./employeeRegistrationService";
 import {
@@ -89,6 +90,7 @@ test("validates required private details and encrypts identifiers", () => {
   const data = prepareEmployeePrivateData(validPrivateData, true);
 
   assert.equal(data.education?.secondary?.passingYear, 2010);
+  assert.equal(data.highestEducation, "MASTERS");
   assert.equal("voterIdEncrypted" in data, false);
   assert.ok(data.aadhaarEncrypted);
   assert.ok(data.panEncrypted);
@@ -151,6 +153,7 @@ test("accepts any complete education record without requiring Secondary", () => 
   assert.equal(data.education?.secondary, undefined);
   assert.equal(data.education?.graduation?.passingYear, 2016);
   assert.equal(data.education?.additional?.length, 0);
+  assert.equal(data.highestEducation, "GRADUATION");
 });
 
 test("accepts no education details for a new employee", () => {
@@ -160,6 +163,91 @@ test("accepts no education details for a new employee", () => {
   );
 
   assert.equal(data.education, undefined);
+  assert.equal(data.highestEducation, undefined);
+});
+
+test("supports a No education selection without persisting education records", () => {
+  const data = prepareEmployeePrivateData(
+    {
+      ...validPrivateData,
+      highestEducation: "NONE",
+      education: {
+        secondary: {
+          institution: "",
+          boardOrUniversity: "",
+          passingYear: "",
+          marksOrGrade: "",
+        },
+      },
+    },
+    true,
+  );
+
+  assert.equal(data.highestEducation, "NONE");
+  assert.equal(data.education, undefined);
+  assert.throws(
+    () =>
+      prepareEmployeePrivateData(
+        {
+          ...validPrivateData,
+          highestEducation: "NONE",
+          education: validEducation,
+        },
+        true,
+      ),
+    hasMessage("Education details must be empty when No education is selected"),
+  );
+  assert.throws(
+    () =>
+      prepareEmployeePrivateData(
+        {
+          ...validPrivateData,
+          highestEducation: "SECONDARY",
+          education: { masters: validEducation.masters },
+        },
+        true,
+      ),
+    hasMessage(
+      "masters details cannot be above the selected highest education level",
+    ),
+  );
+  assert.throws(
+    () =>
+      prepareEmployeePrivateData(
+        { ...validPrivateData, highestEducation: "UNSUPPORTED" },
+        true,
+      ),
+    hasMessage("Select a valid highest education level"),
+  );
+});
+
+test("requires valid guardian and emergency contact details", () => {
+  assert.deepEqual(
+    prepareEmployeeContactData({
+      guardianName: "  Alex Morgan  ",
+      emergencyContactNumber: " +91 9876543210 ",
+    }),
+    {
+      guardianName: "Alex Morgan",
+      emergencyContactNumber: "+91 9876543210",
+    },
+  );
+  assert.throws(
+    () =>
+      prepareEmployeeContactData({
+        guardianName: "",
+        emergencyContactNumber: "+91 9876543210",
+      }),
+    hasMessage("Guardian name is required"),
+  );
+  assert.throws(
+    () =>
+      prepareEmployeeContactData({
+        guardianName: "Alex Morgan",
+        emergencyContactNumber: "1234567890",
+      }),
+    hasMessage("Enter a valid emergency contact number"),
+  );
 });
 
 test("validates additional education choices and retains partial edit input", () => {

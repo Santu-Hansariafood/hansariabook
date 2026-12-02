@@ -2,6 +2,7 @@ import LeaveRequest from "../models/LeaveRequest";
 import LeaveBalance from "../models/LeaveBalance";
 import Employee from "../models/Employee";
 import LeaveType from "../models/LeaveType";
+import { requireSufficientLeaveBalance } from "../utils/leaveBalanceRules";
 
 const dayDiffInclusive = (start, end) => {
   const s = new Date(start);
@@ -9,6 +10,23 @@ const dayDiffInclusive = (start, end) => {
   s.setHours(0, 0, 0, 0);
   e.setHours(0, 0, 0, 0);
   return Math.round((e.getTime() - s.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+};
+
+export const assertLeaveBalanceAvailability = async (
+  tenantId,
+  employeeId,
+  leaveTypeId,
+  year,
+  totalDays,
+) => {
+  const balance = await LeaveBalance.findOne({
+    tenantId,
+    employeeId,
+    leaveTypeId,
+    year,
+    isActive: true,
+  });
+  return requireSufficientLeaveBalance(balance, totalDays);
 };
 
 export const createLeaveRequest = async (
@@ -78,18 +96,13 @@ export const createLeaveRequest = async (
     };
   }
   const year = new Date(startDate).getFullYear();
-  const balance = await LeaveBalance.findOne({
+  await assertLeaveBalanceAvailability(
     tenantId,
     employeeId,
     leaveTypeId,
     year,
-  });
-  if (balance && balance.remaining < totalDays) {
-    throw {
-      statusCode: 400,
-      message: "Insufficient leave balance for the requested days",
-    };
-  }
+    totalDays,
+  );
 
   const requestData = {
     tenantId,
@@ -107,8 +120,17 @@ export const createLeaveRequest = async (
   return await LeaveRequest.create(requestData);
 };
 
-export const approveLeaveRequest = async (tenantId, requestId, approvedBy) => {
-  const request = await LeaveRequest.findOne({ _id: requestId, tenantId });
+export const approveLeaveRequest = async (
+  tenantId,
+  requestId,
+  approvedBy,
+  employeeIds?: string[],
+) => {
+  const request = await LeaveRequest.findOne({
+    _id: requestId,
+    tenantId,
+    ...(employeeIds && { employeeId: { $in: employeeIds } }),
+  });
   if (!request) {
     throw { statusCode: 404, message: "Leave request not found" };
   }
@@ -120,28 +142,19 @@ export const approveLeaveRequest = async (tenantId, requestId, approvedBy) => {
   }
   const year = new Date(request.startDate).getFullYear();
 
-  let balance = await LeaveBalance.findOne({
+  const balance = await assertLeaveBalanceAvailability(
     tenantId,
-    employeeId: request.employeeId,
-    leaveTypeId: request.leaveTypeId,
+    request.employeeId,
+    request.leaveTypeId,
     year,
-  });
-  if (!balance) {
-    balance = await LeaveBalance.create({
-      tenantId,
-      employeeId: request.employeeId,
-      leaveTypeId: request.leaveTypeId,
-      year,
-      allotted: 0,
-      used: request.totalDays,
-      remaining: -request.totalDays,
-      isActive: true,
-    });
-  } else {
-    balance.used = balance.used + request.totalDays;
-    balance.remaining = balance.remaining - request.totalDays;
-    await balance.save();
-  }
+    request.totalDays,
+  );
+  balance.used += request.totalDays;
+  balance.remaining =
+    Number(balance.allotted) +
+    Number(balance.carryForwarded ?? 0) -
+    Number(balance.used);
+  await balance.save();
 
   request.status = "APPROVED";
   request.approvedBy = approvedBy;
@@ -155,8 +168,13 @@ export const rejectLeaveRequest = async (
   requestId,
   approvedBy,
   remarks,
+  employeeIds?: string[],
 ) => {
-  const request = await LeaveRequest.findOne({ _id: requestId, tenantId });
+  const request = await LeaveRequest.findOne({
+    _id: requestId,
+    tenantId,
+    ...(employeeIds && { employeeId: { $in: employeeIds } }),
+  });
   if (!request) {
     throw { statusCode: 404, message: "Leave request not found" };
   }

@@ -3,9 +3,17 @@ import type { ErrorRequestHandler } from "express";
 const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
   if (res.headersSent) return next(error);
 
+  const databaseUnavailable = [
+    "MongooseServerSelectionError",
+    "MongoServerSelectionError",
+    "MongoNetworkError",
+    "MongoNetworkTimeoutError",
+    "MongoPoolClearedError",
+  ].includes(error?.name);
   let statusCode = Number(error?.statusCode || error?.status);
   if (!Number.isInteger(statusCode) || statusCode < 400 || statusCode > 599)
     statusCode = 500;
+  if (databaseUnavailable) statusCode = 503;
   if (error?.code === 11000) statusCode = 409;
   if (["ValidationError", "CastError", "StrictModeError"].includes(error?.name))
     statusCode = 400;
@@ -17,7 +25,9 @@ const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
 
   const requestId = res.locals.requestId;
   const message =
-    statusCode >= 500
+    databaseUnavailable
+      ? "Database is temporarily unavailable. Please retry shortly."
+      : statusCode >= 500
       ? "Internal server error"
       : error?.type === "entity.parse.failed"
         ? "Request body contains invalid JSON"
@@ -49,6 +59,7 @@ const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
     });
   }
 
+  if (databaseUnavailable) res.setHeader("Retry-After", "5");
   res.status(statusCode).json({
     success: false,
     message,

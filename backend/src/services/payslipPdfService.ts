@@ -284,10 +284,12 @@ export const buildPayslipPdf = async ({
   const leaveTotals = leaveBalances.reduce(
     (totals, balance) => ({
       allotted: totals.allotted + Number(balance.allotted || 0),
+      carryForwarded:
+        totals.carryForwarded + Number(balance.carryForwarded || 0),
       used: totals.used + Number(balance.used || 0),
       remaining: totals.remaining + Number(balance.remaining || 0),
     }),
-    { allotted: 0, used: 0, remaining: 0 },
+    { allotted: 0, carryForwarded: 0, used: 0, remaining: 0 },
   );
   const filenamePeriod = periodLabel(payslip.payrollRunId).replace(/\s+/g, "-");
   const employeeName = employee.name || "Employee";
@@ -434,6 +436,17 @@ export const buildPayslipPdf = async ({
         detailY,
         detailWidth,
       );
+      detailY += 17;
+    }
+    if (payslip.employerContributions?.pf !== undefined) {
+      drawLabelValue(
+        doc,
+        "Employer PF",
+        money(payslip.employerContributions.pf, look.currency),
+        detailX,
+        detailY,
+        detailWidth,
+      );
     }
 
     const tableY = 232;
@@ -446,7 +459,7 @@ export const buildPayslipPdf = async ({
       ["Special allowance", earnings.specialAllowance || 0],
     ];
     const deductionRows = [
-      ["Provident fund", deductions.pf || 0],
+      ["Employee PF", deductions.pf || 0],
       ["ESI", deductions.esi || 0],
       ["Professional tax", deductions.pt || 0],
     ];
@@ -479,7 +492,7 @@ export const buildPayslipPdf = async ({
     doc.roundedRect(contentX, netY, contentWidth, 56, 8).fill(headerColor);
     doc.rect(contentX, netY + 8, 4, 40).fill(accentColor);
     doc.font("Helvetica-Bold").fontSize(8).fillColor(accentColor);
-    doc.text("NET PAY", contentX + 16, netY + 12, { lineBreak: false });
+    doc.text("IN-HAND SALARY", contentX + 16, netY + 12, { lineBreak: false });
     doc.font("Helvetica-Bold").fontSize(18).fillColor("#ffffff");
     doc.text(
       money(payslip.netSalary, look.currency),
@@ -545,6 +558,7 @@ export const buildPayslipPdf = async ({
     const leaveStats = [
       ["Leave taken this month", `${Number(payslip.leaveDays || 0)} days`],
       ["Yearly entitlement", `${leaveTotals.allotted} days`],
+      ["Carried forward", `${leaveTotals.carryForwarded} days`],
       ["Used this year", `${leaveTotals.used} days`],
       ["Available balance", `${leaveTotals.remaining} days`],
     ];
@@ -575,7 +589,8 @@ export const buildPayslipPdf = async ({
         const x = contentX + column * detailColumnWidth;
         const y = detailsY + row * 13;
         const label = leaveTypeName(balance.leaveTypeId);
-        const value = `${Number(balance.used || 0)} used · ${Number(balance.remaining || 0)} left`;
+        const carried = Number(balance.carryForwarded || 0);
+        const value = `${Number(balance.used || 0)} used${carried > 0 ? ` · ${carried} carried` : ""} · ${Number(balance.remaining || 0)} left`;
         doc.font("Helvetica").fontSize(6.5).fillColor("#59685e");
         doc.text(truncateText(doc, label, detailColumnWidth * 0.48), x + 4, y, {
           width: detailColumnWidth * 0.48,

@@ -25,6 +25,13 @@ export type EmployeeEducationQualification =
   | "DOCTORATE"
   | "OTHER";
 
+export type EmployeeHighestEducation =
+  | "NONE"
+  | "SECONDARY"
+  | "HIGHER_SECONDARY"
+  | "GRADUATION"
+  | "MASTERS";
+
 export interface EmployeeAdditionalEducationInput extends EmployeeEducationRecordInput {
   qualification: EmployeeEducationQualification;
   customQualification: string;
@@ -32,9 +39,9 @@ export interface EmployeeAdditionalEducationInput extends EmployeeEducationRecor
 
 export interface EmployeeEducationInput {
   secondary: EmployeeEducationRecordInput;
-  higherSecondary?: EmployeeEducationRecordInput;
-  graduation?: EmployeeEducationRecordInput;
-  masters?: EmployeeEducationRecordInput;
+  higherSecondary: EmployeeEducationRecordInput;
+  graduation: EmployeeEducationRecordInput;
+  masters: EmployeeEducationRecordInput;
   additional: EmployeeAdditionalEducationInput[];
 }
 
@@ -42,11 +49,14 @@ export interface EmployeeInput {
   name: string;
   mobile: string;
   email: string;
+  guardianName: string;
+  emergencyContactNumber: string;
   aadhaarNumber: string;
   panNumber: string;
   voterId?: string;
   bankAccountNumber: string;
   ifscCode: string;
+  highestEducation: EmployeeHighestEducation | "";
   education: EmployeeEducationInput;
   dateOfBirth?: string;
   gender?: string;
@@ -78,6 +88,7 @@ export interface EmployeeSalaryInput {
   conveyance: number;
   specialAllowance: number;
   pfDeduction: number;
+  employerPfContribution: number;
   esiDeduction: number;
   ptDeduction: number;
 }
@@ -92,6 +103,8 @@ export interface EmployeeImportRow {
   name: string;
   mobile: string;
   email: string;
+  guardianName: string;
+  emergencyContactNumber: string;
   aadhaarNumber: string;
   panNumber: string;
   voterId?: string;
@@ -138,6 +151,7 @@ export interface EmployeeImportRow {
   conveyance: number | string;
   specialAllowance: number | string;
   pfDeduction: number | string;
+  employerPfContribution: number | string;
   esiDeduction: number | string;
   ptDeduction: number | string;
 }

@@ -19,6 +19,11 @@ const userSchema = new mongoose.Schema(
         message: "Assigned companies must be unique",
       },
     },
+    employeeAssignments: {
+      type: Map,
+      of: [{ type: mongoose.Schema.Types.ObjectId, ref: "Employee" }],
+      default: undefined,
+    },
     name: { type: String, required: true, trim: true, maxlength: 120 },
     email: {
       type: String,

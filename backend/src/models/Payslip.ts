@@ -32,6 +32,9 @@ const payslipSchema = new mongoose.Schema(
       esi: { type: Number, default: 0 },
       pt: { type: Number, default: 0 },
     },
+    employerContributions: {
+      pf: { type: Number, default: 0 },
+    },
     isActive: { type: Boolean, required: true, default: true },
     emailStatus: {
       type: String,

@@ -147,7 +147,10 @@ export const swaggerSpec = {
     "/api/leave-requests/{id}/reject": {
       patch: { summary: "Reject leave request" },
     },
-    "/api/leave-balances": { get: { summary: "List leave balances" } },
+    "/api/leave-balances": {
+      get: { summary: "List leave balances" },
+      post: { summary: "Assign employee annual leave balance" },
+    },
     "/api/leave-balances/{id}": { get: { summary: "Get leave balance" } },
     "/api/salary-structures": {
       get: { summary: "List salary structures" },

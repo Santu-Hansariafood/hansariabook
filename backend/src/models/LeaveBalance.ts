@@ -15,6 +15,7 @@ const leaveBalanceSchema = new mongoose.Schema(
     },
     year: { type: Number, required: true },
     allotted: { type: Number, required: true },
+    carryForwarded: { type: Number, required: true, default: 0, min: 0 },
     used: { type: Number, required: true, default: 0 },
     remaining: { type: Number, required: true },
     isActive: { type: Boolean, required: true, default: true },

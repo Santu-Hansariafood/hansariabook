@@ -7,6 +7,7 @@ import ProfileAvatar from "./ProfileAvatar";
 import Toast from "../Toast";
 import BrandMark from "../BrandMark";
 import Loading from "../ui/Loading";
+import BackendActivityMonitor from "./BackendActivityMonitor";
 import AttendanceLocationTracker from "./AttendanceLocationTracker";
 import { useAuth } from "../../context/AuthContext";
 import { authService } from "../../services/authService";
@@ -130,7 +131,7 @@ const AppLayout = () => {
             <Link
               to="/dashboard"
               aria-label="Go to your dashboard"
-              className="rounded-xl transition-opacity duration-200 hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-secondary-400"
+              className="rounded-xl animate-fade-in-up transition-opacity duration-200 hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-secondary-400 motion-reduce:animate-none"
             >
               <BrandMark tone="light" className="gap-2" />
             </Link>
@@ -194,6 +195,7 @@ const AppLayout = () => {
             {companyError}
           </p>
         )}
+        <BackendActivityMonitor />
         <AttendanceLocationTracker />
         <main
           className={

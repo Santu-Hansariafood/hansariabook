@@ -3,6 +3,10 @@ import Employee from "../models/Employee";
 import LeaveType from "../models/LeaveType";
 import * as leaveService from "../services/leaveService";
 import { readPagination } from "../utils/pagination";
+import {
+  assertEmployeeAccess,
+  employeeAssignmentFilter,
+} from "../utils/hrEmployeeAccess";
 
 export const listLeaveRequests = async (req, res) => {
   const { page, limit, offset } = readPagination(req.query);
@@ -26,6 +30,7 @@ export const listLeaveRequests = async (req, res) => {
   const filter = {
     tenantId: req.user.tenantId,
     ...(req.user.role === "employee" && { employeeId: req.user.employeeId }),
+    ...employeeAssignmentFilter(req.user),
     ...(status && { status }),
   };
   const items = await LeaveRequest.find(filter)
@@ -61,6 +66,7 @@ export const createLeaveRequest = async (req, res) => {
       message: "employeeId, leaveTypeId, startDate, and endDate are required",
     };
   }
+  assertEmployeeAccess(req.user, employeeId);
   const request = await leaveService.createLeaveRequest(
     req.user.tenantId,
     employeeId,
@@ -85,6 +91,7 @@ export const getLeaveRequest = async (req, res) => {
     _id: req.params.id,
     tenantId: req.user.tenantId,
     ...(req.user.role === "employee" && { employeeId: req.user.employeeId }),
+    ...employeeAssignmentFilter(req.user),
   });
   if (!request) {
     throw { statusCode: 404, message: "Leave request not found" };
@@ -96,6 +103,7 @@ export const updateLeaveRequest = async (req, res) => {
   const request = await LeaveRequest.findOne({
     _id: req.params.id,
     tenantId: req.user.tenantId,
+    ...employeeAssignmentFilter(req.user),
   });
   if (!request) {
     throw { statusCode: 404, message: "Leave request not found" };
@@ -121,6 +129,7 @@ export const updateLeaveRequest = async (req, res) => {
     req.user.role === "employee"
       ? req.user.employeeId
       : req.body.employeeId || request.employeeId;
+  assertEmployeeAccess(req.user, employeeId);
   const leaveTypeId = req.body.leaveTypeId || request.leaveTypeId;
   const startDate = req.body.startDate
     ? new Date(req.body.startDate)
@@ -175,6 +184,13 @@ export const updateLeaveRequest = async (req, res) => {
       (normalizedEnd.getTime() - normalizedStart.getTime()) /
         (1000 * 60 * 60 * 24),
     ) + 1;
+  await leaveService.assertLeaveBalanceAvailability(
+    req.user.tenantId,
+    employeeId,
+    leaveTypeId,
+    startDate.getFullYear(),
+    request.totalDays,
+  );
   if (req.body.reason !== undefined) request.reason = req.body.reason;
   if (req.body.attachmentUrl !== undefined)
     request.attachmentUrl = req.body.attachmentUrl;
@@ -192,6 +208,7 @@ export const deleteLeaveRequest = async (req, res) => {
       employeeId: req.user.employeeId,
       createdBy: req.user.userId,
     }),
+    ...employeeAssignmentFilter(req.user),
   });
   if (!request) {
     throw { statusCode: 404, message: "Leave request not found" };
@@ -212,21 +229,39 @@ export const deleteLeaveRequest = async (req, res) => {
 };
 
 export const approveLeaveRequest = async (req, res) => {
+  const scopedRequest = await LeaveRequest.findOne({
+    _id: req.params.id,
+    tenantId: req.user.tenantId,
+    ...employeeAssignmentFilter(req.user),
+  }).select("_id");
+  if (!scopedRequest) {
+    throw { statusCode: 404, message: "Leave request not found" };
+  }
   const request = await leaveService.approveLeaveRequest(
     req.user.tenantId,
     req.params.id,
     req.user.userId,
+    req.user.role === "hr" ? req.user.employeeIds : undefined,
   );
   res.status(200).json({ success: true, data: request });
 };
 
 export const rejectLeaveRequest = async (req, res) => {
   const { remarks } = req.body;
+  const scopedRequest = await LeaveRequest.findOne({
+    _id: req.params.id,
+    tenantId: req.user.tenantId,
+    ...employeeAssignmentFilter(req.user),
+  }).select("_id");
+  if (!scopedRequest) {
+    throw { statusCode: 404, message: "Leave request not found" };
+  }
   const request = await leaveService.rejectLeaveRequest(
     req.user.tenantId,
     req.params.id,
     req.user.userId,
     remarks,
+    req.user.role === "hr" ? req.user.employeeIds : undefined,
   );
   res.status(200).json({ success: true, data: request });
 };

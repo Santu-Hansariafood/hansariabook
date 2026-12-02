@@ -8,6 +8,7 @@ export interface PayrollImportInputRow {
   conveyance: number | string;
   specialAllowance: number | string;
   pfDeduction: number | string;
+  employerPfContribution?: number | string;
   esiDeduction: number | string;
   ptDeduction: number | string;
   presentDays: number | string;
@@ -29,6 +30,7 @@ export interface PayrollImportRow extends PayrollImportInputRow {
   grossSalary: number;
   totalDeductions: number;
   netSalary: number;
+  employerContributions?: { pf?: number };
 }
 
 export interface PayrollImportBatch {

@@ -79,6 +79,29 @@ app.get("/health", (req, res) => {
   });
 });
 
+app.get("/live", (_req, res) => {
+  res.status(200).json({
+    success: true,
+    message: "Backend process is running",
+    statusCode: 200,
+    requestId: res.locals.requestId,
+  });
+});
+
+app.use("/api", (_req, res, next) => {
+  if (mongoose.connection.readyState === 1) {
+    next();
+    return;
+  }
+  res.setHeader("Retry-After", "5");
+  res.status(503).json({
+    success: false,
+    message: "Database is temporarily unavailable. Please retry shortly.",
+    statusCode: 503,
+    requestId: res.locals.requestId,
+  });
+});
+
 if (process.env.NODE_ENV !== "production") {
   app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 }

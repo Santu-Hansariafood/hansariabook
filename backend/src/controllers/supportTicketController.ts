@@ -6,6 +6,7 @@ import {
   readSupportTicketInput,
   readSupportTicketStatus,
 } from "../utils/supportTicketValidation";
+import { employeeAssignmentFilter } from "../utils/hrEmployeeAccess";
 
 export const listSupportTickets = async (req, res) => {
   const { page, limit, offset } = readPagination(req.query);
@@ -19,6 +20,7 @@ export const listSupportTickets = async (req, res) => {
   const filter = {
     tenantId: req.user.tenantId,
     ...(isEmployee && { employeeId: req.user.employeeId }),
+    ...employeeAssignmentFilter(req.user),
   };
   const [items, total] = await Promise.all([
     SupportTicket.find(filter)
@@ -93,7 +95,11 @@ export const createSupportTicket = async (req, res) => {
 export const updateSupportTicketStatus = async (req, res) => {
   const status = readSupportTicketStatus(req.body?.status);
   const ticket = await SupportTicket.findOneAndUpdate(
-    { _id: req.params.id, tenantId: req.user.tenantId },
+    {
+      _id: req.params.id,
+      tenantId: req.user.tenantId,
+      ...employeeAssignmentFilter(req.user),
+    },
     { $set: { status, updatedBy: req.user.userId } },
     { new: true, runValidators: true },
   );

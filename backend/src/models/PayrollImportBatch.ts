@@ -25,6 +25,9 @@ const payrollImportRowSchema = new mongoose.Schema(
       esi: { type: Number, required: true },
       pt: { type: Number, required: true },
     },
+    employerContributions: {
+      pf: { type: Number, default: 0 },
+    },
     grossSalary: { type: Number, required: true },
     totalDeductions: { type: Number, required: true },
     netSalary: { type: Number, required: true },

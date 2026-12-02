@@ -5,9 +5,12 @@ export const leaveBalanceService = {
   getAll: async (
     page = 1,
     limit = 50,
+    year?: number,
   ): Promise<PaginatedResult<LeaveBalance>> => {
     const payload = (
-      await api.get("/api/leave-balances", { params: { page, limit } })
+      await api.get("/api/leave-balances", {
+        params: { page, limit, ...(year !== undefined && { year }) },
+      })
     ).data.data;
     const pagination = payload?.pagination;
     return {
@@ -19,5 +22,13 @@ export const leaveBalanceService = {
         totalPages: pagination?.totalPages ?? pagination?.pages ?? 0,
       },
     };
+  },
+  assign: async (data: {
+    employeeId: string;
+    leaveTypeId: string;
+    year: number;
+    allotted: number;
+  }): Promise<LeaveBalance> => {
+    return (await api.post("/api/leave-balances", data)).data.data as LeaveBalance;
   },
 };

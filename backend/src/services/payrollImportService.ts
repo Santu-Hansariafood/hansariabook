@@ -109,6 +109,14 @@ export const createPayrollImportBatch = async (
       esi: readAmount(input?.esiDeduction, rowNumber, "ESI", errors),
       pt: readAmount(input?.ptDeduction, rowNumber, "Professional tax", errors),
     };
+    const employerContributions = {
+      pf: readAmount(
+        input?.employerPfContribution,
+        rowNumber,
+        "Employer PF contribution",
+        errors,
+      ),
+    };
     const daysInMonth = new Date(year, month, 0).getDate();
     const presentDays = readAmount(
       input?.presentDays,
@@ -184,6 +192,12 @@ export const createPayrollImportBatch = async (
       ),
       deductions: Object.fromEntries(
         Object.entries(deductions).map(([key, amount]) => [
+          key,
+          roundMoney(amount),
+        ]),
+      ),
+      employerContributions: Object.fromEntries(
+        Object.entries(employerContributions).map(([key, amount]) => [
           key,
           roundMoney(amount),
         ]),
@@ -427,6 +441,7 @@ export const approvePayrollImportBatch = async (tenantId, id, approvedBy) => {
               netSalary: row.netSalary,
               earnings: row.earnings,
               deductions: row.deductions,
+              employerContributions: row.employerContributions,
               isActive: false,
               emailStatus: "PENDING",
               createdBy: batch.submittedBy,

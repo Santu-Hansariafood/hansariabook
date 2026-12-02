@@ -11,6 +11,7 @@ import {
 } from "../services/googleCalendarService";
 import { validateMeetingInput } from "../services/meetingValidation";
 import { deleteGoogleCalendarEvent } from "../services/googleCalendarService";
+import { assertEmployeeAccess } from "../utils/hrEmployeeAccess";
 
 const getTenantId = (req): string => {
   if (!req.user?.tenantId) {
@@ -77,14 +78,45 @@ export const handleGoogleCalendarCallback = async (req, res, next) => {
 
 export const listMeetings = async (req, res) => {
   const tenantId = getTenantId(req);
+  const allowedEmployeeEmails: string[] =
+    req.user.role === "hr"
+      ? (await Employee.find({
+          _id: { $in: req.user.employeeIds ?? [] },
+          tenantId,
+        }).distinct("email")).filter(Boolean)
+      : [];
   const meetings = await Meeting.find({
     tenantId,
     startAt: { $gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) },
+    ...(req.user.role === "hr" && {
+      $or: [
+        { createdBy: req.user.userId },
+        {
+          attendees: {
+            $elemMatch: {
+              kind: "employee",
+              email: { $in: allowedEmployeeEmails },
+            },
+          },
+        },
+      ],
+    }),
   })
     .sort({ startAt: 1 })
     .limit(100)
     .lean();
-  res.json({ success: true, data: { items: meetings } });
+  const visibleMeetings =
+    req.user.role === "hr"
+      ? meetings.map((meeting) => ({
+          ...meeting,
+          attendees: meeting.attendees.filter(
+            (attendee) =>
+              attendee.kind !== "employee" ||
+              allowedEmployeeEmails.includes(attendee.email),
+          ),
+        }))
+      : meetings;
+  res.json({ success: true, data: { items: visibleMeetings } });
 };
 
 export const listMeetingEmployees = async (req, res) => {
@@ -92,6 +124,9 @@ export const listMeetingEmployees = async (req, res) => {
     tenantId: getTenantId(req),
     isActive: true,
     status: "ACTIVE",
+    ...(req.user.role === "hr" && {
+      _id: { $in: req.user.employeeIds ?? [] },
+    }),
   })
     .select("name email employeeCode")
     .sort({ name: 1 })
@@ -102,6 +137,9 @@ export const listMeetingEmployees = async (req, res) => {
 export const createMeeting = async (req, res) => {
   const tenantId = getTenantId(req);
   const input = validateMeetingInput(req.body);
+  input.employeeIds.forEach((employeeId) =>
+    assertEmployeeAccess(req.user, employeeId),
+  );
   const attendees = await resolveMeetingAttendees(tenantId, input);
   const googleEvent = await createGoogleMeetEvent(tenantId, input, attendees);
 

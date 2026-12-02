@@ -3,12 +3,14 @@ import { Link } from "react-router-dom";
 import {
   ArrowRight,
   CalendarDays,
+  ChevronDown,
   Clock3,
   Download,
   FileText,
   LifeBuoy,
   Package,
   ScanFace,
+  UserRound,
   Wallet,
 } from "lucide-react";
 import Button from "../../components/ui/Button";
@@ -137,6 +139,11 @@ const employeeShortcuts = [
 
 const EmployeeDashboard = () => {
   const { user } = useAuth();
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== "undefined" &&
+    window.matchMedia("(max-width: 639px)").matches,
+  );
+  const [areDetailsExpanded, setAreDetailsExpanded] = useState(false);
   const [employee, setEmployee] = useState<Employee | null>(null);
   const [balances, setBalances] = useState<LeaveBalance[]>([]);
   const [salary, setSalary] = useState<SalaryStructure | null>(null);
@@ -154,6 +161,13 @@ const EmployeeDashboard = () => {
   const [error, setError] = useState("");
   const attendanceSnapshotRef = useRef<string | null>(null);
   const attendanceRefreshInProgress = useRef(false);
+
+  useEffect(() => {
+    const mobileQuery = window.matchMedia("(max-width: 639px)");
+    const updateViewport = () => setIsMobileViewport(mobileQuery.matches);
+    mobileQuery.addEventListener("change", updateViewport);
+    return () => mobileQuery.removeEventListener("change", updateViewport);
+  }, []);
 
   useEffect(() => {
     let isCurrent = true;
@@ -318,6 +332,7 @@ const EmployeeDashboard = () => {
         ["ESI number", employee.esicNumber ?? ""],
       ] as Array<[string, string]>).filter(([, value]) => Boolean(value))
     : [];
+  const areDetailsVisible = !isMobileViewport || areDetailsExpanded;
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 pb-4">
@@ -361,22 +376,72 @@ const EmployeeDashboard = () => {
       ) : (
         <>
           {employee && profileRows.length > 0 && (
-            <section className="surface p-5 sm:p-6" aria-label="Your details">
-              <h2 className="font-heading text-xl font-semibold text-primary-900 dark:text-ink">
-                Your details
-              </h2>
-              <dl className="mt-4 grid grid-cols-2 gap-4 text-sm sm:grid-cols-3 lg:grid-cols-5">
-                {profileRows.map(([label, value]) => (
-                  <div key={label} className="min-w-0">
-                    <dt className="text-primary-500 dark:text-ink-muted">
-                      {label}
-                    </dt>
-                    <dd className="mt-1 truncate font-medium text-primary-900 dark:text-ink">
-                      {value}
-                    </dd>
+            <section
+              className="surface overflow-hidden p-0 sm:p-6"
+              aria-label="Your details"
+            >
+              <div className="flex items-center justify-between gap-3 bg-gradient-to-r from-primary-50/80 to-secondary-50/60 p-4 dark:from-night-panel dark:to-night-raised sm:bg-none sm:p-0">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span
+                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white text-primary-700 shadow-sm ring-1 ring-primary-100 transition-transform duration-300 dark:bg-night-panel dark:text-secondary-200 dark:ring-night-line motion-reduce:transition-none ${
+                      areDetailsExpanded ? "scale-105 rotate-3" : ""
+                    }`}
+                    aria-hidden="true"
+                  >
+                    <UserRound className="h-5 w-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <h2 className="font-heading text-lg font-semibold text-primary-900 dark:text-ink sm:text-xl">
+                      Your details
+                    </h2>
+                    <p className="mt-0.5 text-xs text-primary-500 dark:text-ink-muted">
+                      Your profile and work information
+                    </p>
                   </div>
-                ))}
-              </dl>
+                </div>
+                <button
+                  type="button"
+                  aria-expanded={areDetailsVisible}
+                  aria-controls="employee-profile-details"
+                  onClick={() =>
+                    setAreDetailsExpanded((current) => !current)
+                  }
+                  className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border border-primary-200 bg-white/80 px-3 text-xs font-semibold text-primary-700 transition duration-200 hover:border-secondary-400 hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-secondary-400 active:scale-95 dark:border-night-line dark:bg-night-panel dark:text-ink-soft dark:hover:border-secondary-400 sm:hidden motion-reduce:transition-none"
+                >
+                  {areDetailsExpanded ? "Hide details" : "View details"}
+                  <ChevronDown
+                    className={`h-4 w-4 transition-transform duration-300 motion-reduce:transition-none ${
+                      areDetailsExpanded ? "rotate-180" : ""
+                    }`}
+                    aria-hidden="true"
+                  />
+                </button>
+              </div>
+              <div
+                id="employee-profile-details"
+                aria-hidden={!areDetailsVisible}
+                className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none sm:grid-rows-[1fr] sm:opacity-100 ${
+                  areDetailsVisible
+                    ? "grid-rows-[1fr] opacity-100"
+                    : "grid-rows-[0fr] opacity-0"
+                }`}
+              >
+                <dl className="grid min-h-0 grid-cols-1 gap-2 overflow-hidden p-4 pt-1 text-sm min-[360px]:grid-cols-2 sm:mt-4 sm:grid-cols-3 sm:gap-4 sm:overflow-visible sm:p-0 lg:grid-cols-5">
+                  {profileRows.map(([label, value]) => (
+                    <div
+                      key={label}
+                      className="min-w-0 rounded-xl border border-primary-100/80 bg-white/70 p-3 dark:border-night-line dark:bg-night-panel/70 sm:rounded-none sm:border-0 sm:bg-transparent sm:p-0 sm:dark:bg-transparent"
+                    >
+                      <dt className="text-xs text-primary-500 dark:text-ink-muted">
+                        {label}
+                      </dt>
+                      <dd className="mt-1 truncate font-medium text-primary-900 dark:text-ink">
+                        {value}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
             </section>
           )}
 
@@ -568,6 +633,8 @@ const EmployeeDashboard = () => {
                         </span>
                         <span className="text-xs text-primary-500 dark:text-ink-muted">
                           {balance.used} used of {balance.allotted} days
+                          {(balance.carryForwarded ?? 0) > 0 &&
+                            ` · ${balance.carryForwarded} carried forward`}
                         </span>
                       </span>
                       <strong className="shrink-0 rounded-lg bg-primary-50 px-3 py-1.5 text-sm text-primary-800 dark:bg-night-panel dark:text-ink-soft">
@@ -638,9 +705,17 @@ const EmployeeDashboard = () => {
                       {formatRupees(salaryDeduction)}
                     </dd>
                   </div>
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-primary-600 dark:text-ink-muted">
+                      Employer PF contribution
+                    </dt>
+                    <dd className="font-medium tabular-nums text-primary-900 dark:text-ink">
+                      {formatRupees(salary.employerPfContribution ?? 0)}
+                    </dd>
+                  </div>
                   <div className="flex justify-between gap-3 border-t border-primary-100 pt-3 dark:border-night-line">
                     <dt className="font-medium text-primary-800 dark:text-ink-soft">
-                      Estimated take-home
+                      Estimated in-hand salary
                     </dt>
                     <dd className="font-semibold tabular-nums text-primary-900 dark:text-ink">
                       {formatRupees(estimatedNet ?? 0)}
@@ -653,6 +728,9 @@ const EmployeeDashboard = () => {
                   <p className="text-xs text-primary-500 dark:text-ink-muted">
                     Latest payslip · issued{" "}
                     {new Date(latestPayslip.createdAt).toLocaleDateString()}
+                  </p>
+                  <p className="mt-2 text-xs text-primary-500 dark:text-ink-muted">
+                    In-hand salary
                   </p>
                   <p className="mt-1 text-xl font-semibold tabular-nums text-primary-900 dark:text-ink">
                     {formatRupees(latestPayslip.netSalary)}

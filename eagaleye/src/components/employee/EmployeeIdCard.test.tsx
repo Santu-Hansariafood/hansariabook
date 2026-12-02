@@ -85,6 +85,7 @@ describe("EmployeeIdCard", () => {
         designation="Engineer"
         department="Technology"
         branch="Main office"
+        canCustomize
         canUpdateFaceProfile
         onPhotoUpdated={() => {}}
         onClose={() => {}}
@@ -98,6 +99,29 @@ describe("EmployeeIdCard", () => {
     expect(
       screen.getByRole("article", { name: "Back of employee ID card" }),
     ).toHaveStyle({ width: "85.6mm", height: "53.98mm" });
+    expect(screen.getByText("Mobile:").parentElement).toHaveTextContent(
+      "9876543210",
+    );
+    expect(screen.getByText("Email:").parentElement).toHaveTextContent(
+      "employee@example.com",
+    );
+    fireEvent.change(screen.getByLabelText("ID card orientation"), {
+      target: { value: "portrait" },
+    });
+    expect(
+      screen.getByRole("article", { name: "Front of employee ID card" }),
+    ).toHaveStyle({ width: "53.98mm", height: "85.6mm" });
+    expect(
+      screen.getByRole("article", { name: "Back of employee ID card" }),
+    ).toHaveAttribute("data-orientation", "portrait");
+    fireEvent.change(screen.getByLabelText("ID card color"), {
+      target: { value: "#cc0000" },
+    });
+    expect(
+      screen
+        .getByRole("article", { name: "Front of employee ID card" })
+        .querySelector(".employee-id-card-header"),
+    ).toHaveStyle({ backgroundColor: "#cc0000" });
 
     const barcode = screen.getByRole("img", {
       name: "Barcode for employee EMP001",
@@ -116,7 +140,11 @@ describe("EmployeeIdCard", () => {
   it("uses a printable photo placeholder when no employee photo exists", async () => {
     render(
       <EmployeeIdCard
-        employee={{ ...employee, profilePhoto: undefined }}
+        employee={{
+          ...employee,
+          profilePhoto: undefined,
+          email: "",
+        }}
         designation="Engineer"
         department="Technology"
         branch="Main office"
@@ -132,6 +160,10 @@ describe("EmployeeIdCard", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByText("No photo")).toBeInTheDocument();
+    expect(screen.queryByText("Email:")).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("ID card orientation"),
+    ).not.toBeInTheDocument();
     await waitFor(() => {
       expect(
         screen.getByRole("button", { name: "Print front and back" }),

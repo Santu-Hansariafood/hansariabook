@@ -18,6 +18,7 @@ const salaryStructureSchema = new mongoose.Schema(
     conveyance: { type: Number, min: 0, default: 0 },
     specialAllowance: { type: Number, min: 0, default: 0 },
     pfDeduction: { type: Number, min: 0, default: 0 },
+    employerPfContribution: { type: Number, min: 0, default: 0 },
     esiDeduction: { type: Number, min: 0, default: 0 },
     ptDeduction: { type: Number, min: 0, default: 0 },
     grossSalary: { type: Number, required: true, min: 0 },

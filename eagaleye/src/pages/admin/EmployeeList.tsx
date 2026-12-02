@@ -50,6 +50,7 @@ import {
   type EmployeeAdditionalEducationInput,
   type EmployeeEducationInput,
   type EmployeeEducationQualification,
+  type EmployeeHighestEducation,
   type EmployeeSalaryInput,
 } from "../../services/employeeService";
 import { extractErrorMessage } from "../../utils/errorHandler";
@@ -94,6 +95,38 @@ const educationQualificationOptions: {
   { value: "OTHER", label: "Other" },
 ];
 
+const highestEducationOptions: {
+  value: EmployeeHighestEducation;
+  label: string;
+}[] = [
+  { value: "NONE", label: "No education" },
+  { value: "SECONDARY", label: "Secondary" },
+  { value: "HIGHER_SECONDARY", label: "Higher Secondary (10+2)" },
+  { value: "GRADUATION", label: "Graduation" },
+  { value: "MASTERS", label: "Masters" },
+];
+
+type EducationRecordKey =
+  | "secondary"
+  | "higherSecondary"
+  | "graduation"
+  | "masters";
+
+const educationSections: {
+  key: EducationRecordKey;
+  level: Exclude<EmployeeHighestEducation, "NONE">;
+  label: string;
+}[] = [
+  { key: "secondary", level: "SECONDARY", label: "Secondary" },
+  {
+    key: "higherSecondary",
+    level: "HIGHER_SECONDARY",
+    label: "Higher Secondary (10+2)",
+  },
+  { key: "graduation", level: "GRADUATION", label: "Graduation" },
+  { key: "masters", level: "MASTERS", label: "Masters" },
+];
+
 const employeeLetterTypes: { type: EmployeeLetterType; label: string }[] = [
   { type: "joining", label: "Appointment letter" },
   { type: "experience", label: "Experience letter" },
@@ -134,6 +167,7 @@ interface SalaryFormValues {
   conveyance: string;
   specialAllowance: string;
   pfDeduction: string;
+  employerPfContribution: string;
   esiDeduction: string;
   ptDeduction: string;
 }
@@ -157,6 +191,9 @@ const createEmptyAdditionalEducation =
 
 const createEmptyEducation = (): EmployeeEducationInput => ({
   secondary: createEmptyEducationRecord(),
+  higherSecondary: createEmptyEducationRecord(),
+  graduation: createEmptyEducationRecord(),
+  masters: createEmptyEducationRecord(),
   additional: [],
 });
 
@@ -164,11 +201,14 @@ const emptyForm: EmployeeFormValues = {
   name: "",
   mobile: "",
   email: "",
+  guardianName: "",
+  emergencyContactNumber: "",
   aadhaarNumber: "",
   panNumber: "",
   voterId: "",
   bankAccountNumber: "",
   ifscCode: "",
+  highestEducation: "NONE",
   education: createEmptyEducation(),
   dateOfBirth: "",
   gender: "",
@@ -201,6 +241,7 @@ const emptySalaryForm: SalaryFormValues = {
   conveyance: "0",
   specialAllowance: "0",
   pfDeduction: "0",
+  employerPfContribution: "0",
   esiDeduction: "0",
   ptDeduction: "0",
 };
@@ -210,7 +251,8 @@ const salaryFields: { key: SalaryAmountField; label: string }[] = [
   { key: "hra", label: "House rent allowance" },
   { key: "conveyance", label: "Conveyance allowance" },
   { key: "specialAllowance", label: "Special allowance" },
-  { key: "pfDeduction", label: "Provident fund (PF)" },
+  { key: "pfDeduction", label: "Employee PF contribution" },
+  { key: "employerPfContribution", label: "Employer PF contribution (optional)" },
   { key: "esiDeduction", label: "Employee insurance (ESI)" },
   { key: "ptDeduction", label: "Professional tax" },
 ];
@@ -560,12 +602,15 @@ const EmployeeList = () => {
       name: employee.name,
       mobile: employee.mobile,
       email: employee.email ?? "",
+      guardianName: employee.guardianName ?? "",
+      emergencyContactNumber: employee.emergencyContactNumber ?? "",
       aadhaarNumber: "",
       panNumber: "",
       voterId: "",
       bankAccountNumber: "",
       ifscCode:
         employee.ifscCode ?? employee.bankDetails?.ifscCode ?? "",
+      highestEducation: employee.highestEducation ?? "",
       education: createEmptyEducation(),
       dateOfBirth: employee.dateOfBirth?.slice(0, 10) ?? "",
       gender: employee.gender ?? "",
@@ -601,6 +646,14 @@ const EmployeeList = () => {
     }
     if (!isValidEmployeeMobile(form.mobile)) {
       setError("Enter a valid Indian mobile number.");
+      return;
+    }
+    if (!isValidEmployeeName(form.guardianName)) {
+      setError("Enter a valid guardian name.");
+      return;
+    }
+    if (!isValidEmployeeMobile(form.emergencyContactNumber)) {
+      setError("Enter a valid emergency contact number.");
       return;
     }
     const pfUan = form.pfUan?.trim();
@@ -762,16 +815,33 @@ const EmployeeList = () => {
   };
 
   const updateEducationField = (
-    field: keyof EmployeeEducationInput["secondary"],
+    section: EducationRecordKey,
+    field: keyof EmployeeEducationInput[EducationRecordKey],
     value: string,
   ) => {
     setForm((current) => ({
       ...current,
       education: {
         ...current.education,
-        secondary: { ...current.education.secondary, [field]: value },
+        [section]: { ...current.education[section], [field]: value },
       },
     }));
+  };
+
+  const updateHighestEducation = (value: EmployeeHighestEducation) => {
+    const selectedRank = educationSections.findIndex(
+      (section) => section.level === value,
+    );
+    setForm((current) => {
+      const education = { ...current.education };
+      educationSections.forEach((section, index) => {
+        if (value === "NONE" || index > selectedRank) {
+          education[section.key] = createEmptyEducationRecord();
+        }
+      });
+      if (value === "NONE") education.additional = [];
+      return { ...current, highestEducation: value, education };
+    });
   };
 
   const updateAdditionalEducationField = (
@@ -1078,6 +1148,8 @@ const EmployeeList = () => {
       const result = await employeeService.bulkImport(importRows);
       setImportResults(result.results);
       if (result.created > 0) {
+        setSearch("");
+        setStatusFilter("ALL");
         setPage(1);
         setReloadKey((current) => current + 1);
       }
@@ -1191,58 +1263,14 @@ const EmployeeList = () => {
     {
       id: "status",
       header: "Status",
-      render: (employee) => (
-        <span
-          className={`rounded-full px-2.5 py-1 text-xs font-medium ${employee.status === "ACTIVE" ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300" : employee.status === "INACTIVE" ? "bg-primary-100 dark:bg-night-raised text-primary-600 dark:text-ink-muted" : "bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300"}`}
-        >
-          {employee.status}
-        </span>
-      ),
+      render: (employee) => renderEmployeeStatus(employee),
     },
     {
       id: "actions",
       header: "Action",
       headerClassName: "text-right",
       cellClassName: "text-right whitespace-nowrap",
-      render: (employee) => (
-        <>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => openEmployeeDocuments(employee)}
-          >
-            <FileText className="h-4 w-4" aria-hidden="true" />
-            Letters
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => setIdCardEmployee(employee)}
-          >
-            <IdCard className="h-4 w-4" aria-hidden="true" />
-            ID card
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => setSignatureEmployee(employee)}
-          >
-            <Mail className="h-4 w-4" aria-hidden="true" />
-            Email signature
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => startEdit(employee)}
-          >
-            <Pencil className="h-4 w-4" aria-hidden="true" /> Edit
-          </Button>
-        </>
-      ),
+      render: (employee) => renderEmployeeActions(employee),
     },
   ];
   const employeeEmptyMessage = (
@@ -1261,7 +1289,108 @@ const EmployeeList = () => {
       </p>
     </div>
   );
-
+  const renderEmployeeActions = (employee: Employee, compact = false) => {
+    const compactClass = compact ? "!h-9 !w-9 !px-0 !py-0" : "";
+    return (
+      <>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className={compactClass}
+          aria-label={`Letters for ${employee.name}`}
+          title="Letters"
+          onClick={() => openEmployeeDocuments(employee)}
+        >
+          <FileText className="h-4 w-4" aria-hidden="true" />
+          {!compact && "Letters"}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className={compactClass}
+          aria-label={`ID card for ${employee.name}`}
+          title="ID card"
+          onClick={() => setIdCardEmployee(employee)}
+        >
+          <IdCard className="h-4 w-4" aria-hidden="true" />
+          {!compact && "ID card"}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className={compactClass}
+          aria-label={`Email signature for ${employee.name}`}
+          title="Email signature"
+          onClick={() => setSignatureEmployee(employee)}
+        >
+          <Mail className="h-4 w-4" aria-hidden="true" />
+          {!compact && "Email signature"}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className={compactClass}
+          aria-label={`Edit ${employee.name}`}
+          title="Edit"
+          onClick={() => startEdit(employee)}
+        >
+          <Pencil className="h-4 w-4" aria-hidden="true" />
+          {!compact && "Edit"}
+        </Button>
+      </>
+    );
+  };
+  const renderEmployeeStatus = (employee: Employee) => (
+    <span
+      className={`rounded-full px-2.5 py-1 text-xs font-medium ${employee.status === "ACTIVE" ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300" : employee.status === "INACTIVE" ? "bg-primary-100 dark:bg-night-raised text-primary-600 dark:text-ink-muted" : "bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300"}`}
+    >
+      {employee.status}
+    </span>
+  );
+  const renderTabletEmployee = (employee: Employee) => (
+    <div className="grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_auto_auto] items-center gap-3">
+      <div className="flex min-w-0 items-center gap-3">
+        {employee.profilePhoto ? (
+          <LazyImage
+            src={employee.profilePhoto}
+            alt=""
+            className="h-9 w-9 shrink-0 rounded-full object-cover"
+          />
+        ) : (
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-100 text-sm font-semibold text-primary-700 dark:bg-night-raised dark:text-ink-soft">
+            {employee.name.slice(0, 1).toUpperCase()}
+          </span>
+        )}
+        <div className="min-w-0">
+          <p className="truncate font-medium text-primary-900 dark:text-ink">
+            {employee.name}
+          </p>
+          <p className="truncate text-xs text-primary-500 dark:text-ink-muted">
+            {employee.employeeCode}
+          </p>
+        </div>
+      </div>
+      <div className="min-w-0">
+        <p className="truncate text-sm text-primary-700 dark:text-ink-soft">
+          {getLookupLabel("designations", employee.designationId, "title")} ·{" "}
+          {getLookupLabel("departments", employee.departmentId)} ·{" "}
+          {getLookupLabel("branches", employee.branchId)}
+        </p>
+        <p className="truncate text-xs text-primary-500 dark:text-ink-muted">
+          {employee.email || employee.mobile}
+          {employee.email ? ` · ${employee.mobile}` : ""}
+        </p>
+      </div>
+      {renderEmployeeStatus(employee)}
+      <div className="flex items-center justify-end gap-0.5">
+        {renderEmployeeActions(employee, true)}
+      </div>
+    </div>
+  );
   return (
     <div className="space-y-6">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -1321,6 +1450,7 @@ const EmployeeList = () => {
           department={getLookupLabel("departments", idCardEmployee.departmentId)}
           branch={getLookupLabel("branches", idCardEmployee.branchId)}
           canUpdateFaceProfile={user?.role === "admin"}
+          canCustomize={user?.role === "admin"}
           onPhotoUpdated={(profilePhoto) => {
             setIdCardEmployee((current) =>
               current ? { ...current, profilePhoto } : current,
@@ -1595,6 +1725,28 @@ const EmployeeList = () => {
               Employees sign in with a one-time code sent to this email.
               Employee login is created automatically.
             </p>
+            <InputField
+              label="Guardian name"
+              value={form.guardianName}
+              onChange={(event) =>
+                updateField("guardianName", event.target.value)
+              }
+              pattern={employeeFieldRegex.name.source}
+              maxLength={120}
+              required
+            />
+            <InputField
+              label="Emergency contact number"
+              type="tel"
+              inputMode="tel"
+              value={form.emergencyContactNumber}
+              onChange={(event) =>
+                updateField("emergencyContactNumber", event.target.value)
+              }
+              pattern={employeeFieldRegex.mobile.source}
+              maxLength={14}
+              required
+            />
             <section className="space-y-4 rounded-2xl border border-primary-100 dark:border-night-line bg-canvas/50 dark:bg-night/80 p-4 sm:col-span-2">
               <div>
                 <h3 className="text-sm font-semibold text-primary-900 dark:text-ink">
@@ -1708,59 +1860,113 @@ const EmployeeList = () => {
                   Education details
                 </h3>
                 <p className="mt-1 text-xs text-primary-500 dark:text-ink-muted">
-                  Education details are optional. If you add a qualification,
-                  complete all of its fields; existing records are kept when
-                  editing.
+                  Select the highest completed level. Earlier levels stay
+                  available; levels above it are disabled. Choose No education
+                  to disable all education fields. Education records may be
+                  blank; complete all fields for any record you enter.
                 </p>
               </div>
+              <SelectField
+                label="Highest education"
+                value={form.highestEducation}
+                onChange={(event) => {
+                  const option = highestEducationOptions.find(
+                    ({ value }) => value === event.target.value,
+                  );
+                  if (option) updateHighestEducation(option.value);
+                }}
+                required={!editingEmployee}
+              >
+                {editingEmployee && !form.highestEducation && (
+                  <option value="">Select highest education</option>
+                )}
+                {highestEducationOptions.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </SelectField>
               <div className="grid gap-4 sm:grid-cols-2">
-                <fieldset className="grid gap-3 rounded-xl border border-primary-100 dark:border-night-line p-3">
-                  <legend className="px-1 text-xs font-semibold text-primary-800 dark:text-ink-soft">
-                    Secondary
-                  </legend>
-                  <InputField
-                    label="Institution"
-                    maxLength={160}
-                    value={form.education.secondary.institution}
-                    onChange={(event) =>
-                      updateEducationField("institution", event.target.value)
-                    }
-                  />
-                  <InputField
-                    label="Board / university"
-                    maxLength={160}
-                    value={form.education.secondary.boardOrUniversity}
-                    onChange={(event) =>
-                      updateEducationField(
-                        "boardOrUniversity",
-                        event.target.value,
-                      )
-                    }
-                  />
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <InputField
-                      label="Passing year"
-                      type="number"
-                      min={1900}
-                      max={new Date().getFullYear()}
-                      value={form.education.secondary.passingYear}
-                      onChange={(event) =>
-                        updateEducationField("passingYear", event.target.value)
-                      }
-                    />
-                    <InputField
-                      label="Marks / CGPA"
-                      maxLength={32}
-                      value={form.education.secondary.marksOrGrade}
-                      onChange={(event) =>
-                        updateEducationField("marksOrGrade", event.target.value)
-                      }
-                    />
-                  </div>
-                </fieldset>
+                {educationSections.map((section) => {
+                  const record = form.education[section.key];
+                  const selectedRank = educationSections.findIndex(
+                    ({ level }) => level === form.highestEducation,
+                  );
+                  const disabled =
+                    selectedRank === -1 ||
+                    educationSections.findIndex(
+                      ({ level }) => level === section.level,
+                    ) > selectedRank;
+                  return (
+                    <fieldset
+                      key={section.key}
+                      disabled={disabled}
+                      className={`grid gap-3 rounded-xl border border-primary-100 dark:border-night-line p-3 ${disabled ? "opacity-55" : ""}`}
+                    >
+                      <legend className="px-1 text-xs font-semibold text-primary-800 dark:text-ink-soft">
+                        {section.label}
+                      </legend>
+                      <InputField
+                        label="Institution"
+                        maxLength={160}
+                        value={record.institution}
+                        onChange={(event) =>
+                          updateEducationField(
+                            section.key,
+                            "institution",
+                            event.target.value,
+                          )
+                        }
+                      />
+                      <InputField
+                        label="Board / university"
+                        maxLength={160}
+                        value={record.boardOrUniversity}
+                        onChange={(event) =>
+                          updateEducationField(
+                            section.key,
+                            "boardOrUniversity",
+                            event.target.value,
+                          )
+                        }
+                      />
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <InputField
+                          label="Passing year"
+                          type="number"
+                          min={1900}
+                          max={new Date().getFullYear()}
+                          value={record.passingYear}
+                          onChange={(event) =>
+                            updateEducationField(
+                              section.key,
+                              "passingYear",
+                              event.target.value,
+                            )
+                          }
+                        />
+                        <InputField
+                          label="Marks / CGPA"
+                          maxLength={32}
+                          value={record.marksOrGrade}
+                          onChange={(event) =>
+                            updateEducationField(
+                              section.key,
+                              "marksOrGrade",
+                              event.target.value,
+                            )
+                          }
+                        />
+                      </div>
+                    </fieldset>
+                  );
+                })}
                 {form.education.additional.map((record, index) => (
                   <fieldset
                     key={`additional-education-${index}`}
+                    disabled={
+                      !form.highestEducation || form.highestEducation === "NONE"
+                    }
                     className="grid gap-3 rounded-xl border border-primary-100 dark:border-night-line p-3"
                   >
                     <legend className="px-1 text-xs font-semibold text-primary-800 dark:text-ink-soft">
@@ -1877,7 +2083,11 @@ const EmployeeList = () => {
                   type="button"
                   variant="outline"
                   className="sm:col-span-2"
-                  disabled={form.education.additional.length >= 10}
+                  disabled={
+                    form.education.additional.length >= 10 ||
+                    !form.highestEducation ||
+                    form.highestEducation === "NONE"
+                  }
                   onClick={addAdditionalEducation}
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" />
@@ -2423,7 +2633,8 @@ const EmployeeList = () => {
                 </legend>
                 <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                   <p className="text-sm text-primary-600 dark:text-ink-muted">
-                    Enter monthly earnings and statutory deductions.
+                    Enter gross pay, employee deductions, and the employer PF
+                    contribution separately.
                   </p>
                   <p className="text-xs text-primary-400 dark:text-ink-faint">
                     Amounts in INR (₹)
@@ -2448,10 +2659,10 @@ const EmployeeList = () => {
                     />
                   ))}
                 </div>
-                <div className="grid grid-cols-2 gap-3 border-t border-primary-100 dark:border-night-line pt-4 sm:grid-cols-3">
+                <div className="grid grid-cols-2 gap-3 border-t border-primary-100 dark:border-night-line pt-4 sm:grid-cols-2 lg:grid-cols-4">
                   <div>
                     <p className="text-xs text-primary-400 dark:text-ink-faint">
-                      Gross monthly earnings
+                      Gross salary
                     </p>
                     <p className="mt-1 text-sm font-semibold tabular-nums text-primary-900 dark:text-ink">
                       {formatRupees(grossSalary)}
@@ -2459,15 +2670,23 @@ const EmployeeList = () => {
                   </div>
                   <div>
                     <p className="text-xs text-primary-400 dark:text-ink-faint">
-                      Total deductions
+                      Employee deductions
                     </p>
                     <p className="mt-1 text-sm font-semibold tabular-nums text-rose-700 dark:text-rose-300">
                       {formatRupees(totalDeductions)}
                     </p>
                   </div>
+                  <div>
+                    <p className="text-xs text-primary-400 dark:text-ink-faint">
+                      Employer PF contribution
+                    </p>
+                    <p className="mt-1 text-sm font-semibold tabular-nums text-primary-900 dark:text-ink">
+                      {formatRupees(salaryNumbers.employerPfContribution)}
+                    </p>
+                  </div>
                   <div className="col-span-2 rounded-xl bg-white dark:bg-night-panel p-3 sm:col-span-1 sm:p-0">
                     <p className="text-xs text-primary-400 dark:text-ink-faint">
-                      Estimated monthly take-home
+                      Estimated monthly in-hand salary
                     </p>
                     <p
                       className={`mt-1 text-base font-bold tabular-nums ${netSalary < 0 ? "text-rose-700 dark:text-rose-300" : "text-emerald-700 dark:text-emerald-300"}`}
@@ -2730,6 +2949,7 @@ const EmployeeList = () => {
           loading={isLoading}
           emptyMessage={employeeEmptyMessage}
           minWidthClassName="min-w-[720px]"
+          renderTabletRow={renderTabletEmployee}
           pagination={{
             page,
             pageSize: EMPLOYEE_PAGE_SIZE,

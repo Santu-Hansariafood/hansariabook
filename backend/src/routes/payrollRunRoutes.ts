@@ -13,8 +13,8 @@ const router = express.Router();
 
 router.use(authenticate);
 router.post("/calculate", authorize("admin"), calculatePayrollRun);
-router.get("/", authorize("admin", "hr"), listPayrollRuns);
-router.get("/:id", authorize("admin", "hr"), getPayrollRun);
+router.get("/", authorize("admin"), listPayrollRuns);
+router.get("/:id", authorize("admin"), getPayrollRun);
 router.delete("/:id", authorize("admin"), deletePayrollRun);
 router.patch("/:id/approve", authorize("admin"), approvePayrollRun);
 router.patch("/:id/lock", authorize("admin"), lockPayrollRun);

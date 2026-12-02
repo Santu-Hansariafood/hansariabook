@@ -57,6 +57,26 @@ test("marks private fields as excluded from default database projections", () =>
   assert.equal(Employee.schema.path("education")?.options.select, false);
 });
 
+test("requires a guardian name and a valid emergency contact number", async () => {
+  const employee = new Employee({
+    guardianName: "Alex Morgan",
+    emergencyContactNumber: "+91 9876543210",
+  });
+  const validContactError = await employee.validate().then(
+    () => null,
+    (error) => error,
+  );
+  assert.equal(validContactError?.errors.guardianName, undefined);
+  assert.equal(validContactError?.errors.emergencyContactNumber, undefined);
+
+  const missingContactError = await new Employee().validate().then(
+    () => null,
+    (error) => error,
+  );
+  assert.ok(missingContactError?.errors.guardianName);
+  assert.ok(missingContactError?.errors.emergencyContactNumber);
+});
+
 test("supports secondary-only education and optional additional qualifications", async () => {
   const employee = new Employee({
     education: {

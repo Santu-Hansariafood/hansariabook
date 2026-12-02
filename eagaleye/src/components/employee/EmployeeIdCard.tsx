@@ -17,13 +17,35 @@ interface EmployeeIdCardProps {
   department: string;
   branch: string;
   canUpdateFaceProfile: boolean;
+  canCustomize?: boolean;
   onPhotoUpdated: (profilePhoto: string) => void;
   onClose: () => void;
 }
 
-const cardStyle = {
-  width: "85.6mm",
-  height: "53.98mm",
+type CardOrientation = "landscape" | "portrait";
+
+const cardDimensions: Record<
+  CardOrientation,
+  { width: string; height: string }
+> = {
+  landscape: { width: "85.6mm", height: "53.98mm" },
+  portrait: { width: "53.98mm", height: "85.6mm" },
+};
+
+const getContrastingTextColor = (color: string) => {
+  const hex = color.slice(1);
+  const toLinearChannel = (offset: number) => {
+    const channel = Number.parseInt(hex.slice(offset, offset + 2), 16) / 255;
+    return channel <= 0.04045
+      ? channel / 12.92
+      : ((channel + 0.055) / 1.055) ** 2.4;
+  };
+  const red = toLinearChannel(0);
+  const green = toLinearChannel(2);
+  const blue = toLinearChannel(4);
+  const luminance =
+    red * 0.2126 + green * 0.7152 + blue * 0.0722;
+  return luminance > 0.179 ? "#111827" : "#ffffff";
 };
 
 const formatDate = (value?: string) =>
@@ -35,6 +57,7 @@ const EmployeeIdCard = ({
   department,
   branch,
   canUpdateFaceProfile,
+  canCustomize = false,
   onPhotoUpdated,
   onClose,
 }: EmployeeIdCardProps) => {
@@ -54,6 +77,9 @@ const EmployeeIdCard = ({
   const [barcodeError, setBarcodeError] = useState("");
   const [barcodeReady, setBarcodeReady] = useState(false);
   const [isPrinting, setIsPrinting] = useState(false);
+  const [orientation, setOrientation] =
+    useState<CardOrientation>("landscape");
+  const [cardColor, setCardColor] = useState("#173b6d");
   const barcodeRef = useRef<SVGSVGElement>(null);
   const printAreaRef = useRef<HTMLDivElement>(null);
   const photoObjectUrlRef = useRef<string | null>(null);
@@ -251,6 +277,7 @@ const EmployeeIdCard = ({
   ]
     .filter(Boolean)
     .join(", ");
+  const headerTextColor = getContrastingTextColor(cardColor);
 
   return (
     <div
@@ -274,7 +301,8 @@ const EmployeeIdCard = ({
                 Employee ID card
               </h2>
               <p className="mt-1 text-sm text-primary-500 dark:text-ink-muted">
-                CR80 standard size · 85.6 × 53.98 mm · Front and back
+                CR80 standard size · {cardDimensions[orientation].width} ×{" "}
+                {cardDimensions[orientation].height} · Front and back
               </p>
             </div>
           </div>
@@ -287,6 +315,40 @@ const EmployeeIdCard = ({
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
+
+        {canCustomize && (
+          <div className="id-card-print-hidden mb-4 flex flex-wrap items-end gap-4">
+            <label className="grid gap-1 text-sm font-medium text-primary-700 dark:text-ink-soft">
+              Card orientation
+              <select
+                aria-label="ID card orientation"
+                className="min-h-11 rounded-xl border border-primary-200 bg-white px-3 dark:border-night-line dark:bg-night-raised"
+                value={orientation}
+                onChange={(event) => {
+                  if (
+                    event.target.value === "landscape" ||
+                    event.target.value === "portrait"
+                  ) {
+                    setOrientation(event.target.value);
+                  }
+                }}
+              >
+                <option value="landscape">Landscape</option>
+                <option value="portrait">Vertical (portrait)</option>
+              </select>
+            </label>
+            <label className="grid gap-1 text-sm font-medium text-primary-700 dark:text-ink-soft">
+              Card color
+              <input
+                aria-label="ID card color"
+                className="h-11 w-20 cursor-pointer rounded-lg border border-primary-200 bg-white p-1 dark:border-night-line dark:bg-night-raised"
+                type="color"
+                value={cardColor}
+                onChange={(event) => setCardColor(event.target.value)}
+              />
+            </label>
+          </div>
+        )}
 
         <div className="id-card-print-hidden mb-5 flex flex-wrap items-end justify-between gap-3">
           <label className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-primary-200 bg-white px-4 py-2 text-sm font-medium text-primary-800 hover:bg-primary-50 dark:border-night-line dark:bg-night-raised dark:text-ink-soft">
@@ -404,14 +466,24 @@ const EmployeeIdCard = ({
             <div
               id="employee-id-card-print-area"
               ref={printAreaRef}
-              className="flex flex-col items-center gap-5 lg:flex-row lg:items-start lg:justify-center"
+              className={`flex flex-col items-center gap-5 lg:flex-row lg:items-start lg:justify-center${orientation === "portrait" ? " employee-id-card-portrait" : ""}`}
             >
               <article
                 className="employee-id-card-page relative overflow-hidden rounded-[3mm] border border-primary-200 bg-white text-slate-900 shadow-lg"
-                style={cardStyle}
+                data-orientation={orientation}
+                style={{
+                  ...cardDimensions[orientation],
+                  borderColor: cardColor,
+                }}
                 aria-label="Front of employee ID card"
               >
-                <div className="flex h-[12mm] items-center gap-2 bg-primary-900 px-[3mm] text-white">
+                <div
+                  className="employee-id-card-header flex h-[12mm] items-center gap-2 px-[3mm]"
+                  style={{
+                    backgroundColor: cardColor,
+                    color: headerTextColor,
+                  }}
+                >
                   {branding.logoUrl && !logoUnavailable ? (
                     <LazyImage
                       src={branding.logoUrl}
@@ -436,8 +508,8 @@ const EmployeeIdCard = ({
                     )}
                   </div>
                 </div>
-                <div className="flex gap-[3mm] px-[3mm] pt-[2mm]">
-                  <div className="min-w-0 flex-1">
+                <div className="employee-id-card-front-content flex gap-[3mm] px-[3mm] pt-[2mm]">
+                  <div className="employee-id-card-front-details min-w-0 flex-1">
                     <p className="truncate text-[12px] font-bold leading-tight">
                       {employee.name}
                     </p>
@@ -454,7 +526,7 @@ const EmployeeIdCard = ({
                       ID: {employee.employeeCode}
                     </p>
                   </div>
-                  <div className="h-[25mm] w-[19mm] shrink-0 overflow-hidden rounded border border-slate-300 bg-slate-100">
+                  <div className="employee-id-card-photo h-[25mm] w-[19mm] shrink-0 overflow-hidden rounded border border-slate-300 bg-slate-100">
                     {photoUrl && !photoUnavailable ? (
                       <LazyImage
                         data-id-card-photo
@@ -482,19 +554,30 @@ const EmployeeIdCard = ({
 
               <article
                 className="employee-id-card-page relative overflow-hidden rounded-[3mm] border border-primary-200 bg-white px-[3mm] pt-[2.5mm] text-slate-900 shadow-lg"
-                style={cardStyle}
+                data-orientation={orientation}
+                style={{
+                  ...cardDimensions[orientation],
+                  borderColor: cardColor,
+                }}
                 aria-label="Back of employee ID card"
               >
                 <p className="text-[9px] font-bold uppercase tracking-wide text-primary-900">
                   Employee details
                 </p>
-                <div className="mt-[1.5mm] grid grid-cols-2 gap-x-[3mm] gap-y-[1mm] text-[7px] leading-tight">
-                  <p className="truncate">
-                    <strong>Mobile:</strong> {employee.mobile || "—"}
-                  </p>
-                  <p className="truncate">
-                    <strong>Email:</strong> {employee.email || "—"}
-                  </p>
+                <div className="employee-id-card-back-details mt-[1.5mm] grid grid-cols-2 gap-x-[3mm] gap-y-[1mm] text-[7px] leading-tight">
+                  {employee.mobile && (
+                    <p className="truncate">
+                      <strong>Mobile:</strong> {employee.mobile}
+                    </p>
+                  )}
+                  {employee.email && (
+                    <p className="truncate">
+                      <strong>Email:</strong> {employee.email}
+                    </p>
+                  )}
+                  {!employee.mobile && !employee.email && (
+                    <p className="col-span-full">No phone or email provided.</p>
+                  )}
                   <p className="truncate">
                     <strong>Joined:</strong> {formatDate(employee.joiningDate)}
                   </p>

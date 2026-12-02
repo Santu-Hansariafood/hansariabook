@@ -63,6 +63,7 @@ export default defineConfig(({ mode }) => {
         '/api': { target: apiProxyTarget, changeOrigin: true },
         '/media': { target: apiProxyTarget, changeOrigin: true },
         '/health': { target: apiProxyTarget, changeOrigin: true },
+        '/live': { target: apiProxyTarget, changeOrigin: true },
         '/uploads': { target: apiProxyTarget, changeOrigin: true },
         '/api-docs': { target: apiProxyTarget, changeOrigin: true },
       },

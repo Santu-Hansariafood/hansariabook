@@ -19,10 +19,12 @@ export const updateAttendanceRecord = async (
   recordId,
   updatedBy,
   input,
+  employeeIds?: string[],
 ) => {
   const record = await AttendanceRecord.findOne({
     _id: recordId,
     tenantId,
+    ...(employeeIds && { employeeId: { $in: employeeIds } }),
   }).select("+punchInFaceImagePath +punchOutFaceImagePath");
   if (!record) {
     throw { statusCode: 404, message: "Attendance record not found" };
@@ -184,11 +186,13 @@ export const approveStationAttendance = async (
   tenantId,
   recordId,
   updatedBy,
+  employeeIds?: string[],
 ) => {
   const record = await AttendanceRecord.findOne({
     _id: recordId,
     tenantId,
     isActive: true,
+    ...(employeeIds && { employeeId: { $in: employeeIds } }),
   });
   if (!record) {
     throw { statusCode: 404, message: "Attendance record not found" };
@@ -213,6 +217,7 @@ export const approveStationAttendanceForDate = async (
   dateValue,
   updatedBy,
   employeeId?,
+  employeeIds?: string[],
 ) => {
   const { date, nextDate } = readStationDateRange(dateValue, true);
   const result = await AttendanceRecord.updateMany(
@@ -223,6 +228,7 @@ export const approveStationAttendanceForDate = async (
       stationApprovalStatus: "PENDING",
       $or: [{ punchInSource: "manual" }, { punchOutSource: "manual" }],
       ...(employeeId && { employeeId }),
+      ...(!employeeId && employeeIds && { employeeId: { $in: employeeIds } }),
     },
     { $set: { stationApprovalStatus: "APPROVED", updatedBy } },
   );
@@ -233,6 +239,7 @@ export const getMonthlyAttendanceReport = async (
   tenantId,
   monthValue,
   yearValue,
+  employeeIds?: string[],
 ) => {
   const month = Number(monthValue);
   const year = Number(yearValue);
@@ -252,12 +259,14 @@ export const getMonthlyAttendanceReport = async (
   const [records, leaveRequests] = await Promise.all([
     AttendanceRecord.find({
       tenantId,
+      ...(employeeIds && { employeeId: { $in: employeeIds } }),
       date: { $gte: start, $lt: end },
     })
       .select("employeeId date punchInTime punchOutTime status fineAmount overtimeMinutes")
       .lean(),
     LeaveRequest.find({
       tenantId,
+      ...(employeeIds && { employeeId: { $in: employeeIds } }),
       isActive: true,
       status: "APPROVED",
       startDate: { $lt: end },
@@ -274,6 +283,7 @@ export const getMonthlyAttendanceReport = async (
   ];
   const employees = await Employee.find({
     tenantId,
+    ...(employeeIds && { _id: { $in: employeeIds } }),
     $or: [
       { isActive: true },
       { _id: { $in: participatingEmployeeIds } },

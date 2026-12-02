@@ -247,7 +247,7 @@ const PayslipView = () => {
                 <div className="mt-4 flex items-end justify-between gap-3">
                   <div>
                     <p className="text-[11px] uppercase tracking-[0.16em] text-primary-400 dark:text-ink-faint">
-                      Net pay
+                      In-hand salary
                     </p>
                     <p className="mt-1 text-lg font-semibold tabular-nums text-primary-950 dark:text-ink">
                       {formatAmount(payslip.netSalary)}

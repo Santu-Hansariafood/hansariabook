@@ -360,7 +360,33 @@
     page-break-inside: avoid;
   }
 
+  .employee-id-card-page[data-orientation="portrait"] {
+    width: 53.98mm !important;
+    height: 85.6mm !important;
+  }
+
   .id-card-print-hidden {
     display: none !important;
   }
+}
+
+.employee-id-card-portrait .employee-id-card-front-content {
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 2mm;
+}
+
+.employee-id-card-portrait .employee-id-card-front-details {
+  width: 100%;
+  flex: none;
+  text-align: center;
+}
+
+.employee-id-card-portrait .employee-id-card-photo {
+  width: 25mm;
+  height: 25mm;
+}
+
+.employee-id-card-portrait .employee-id-card-back-details {
+  grid-template-columns: minmax(0, 1fr);
 }

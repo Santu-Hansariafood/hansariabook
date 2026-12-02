@@ -15,6 +15,7 @@ import {
 } from "../services/employeeLetterService";
 import { sendEmail } from "../services/emailService";
 import { buildEmployeeEmailSignature } from "../services/employeeEmailSignatureService";
+import { assertEmployeeAccess } from "../utils/hrEmployeeAccess";
 import { getCompanyLogoUrl } from "../services/companyLogoService";
 import { getIndiaCalendarDateParts } from "../utils/businessTime";
 import { renderBrandedEmail } from "../utils/emailLayout";
@@ -44,6 +45,7 @@ const hasStringProperty = (
   typeof (value as Record<string, unknown>)[property] === "string";
 
 const getPreparedLetter = async (req) => {
+  assertEmployeeAccess(req.user, req.params.id);
   const type = req.params.type as EmployeeLetterType;
   if (!letterTypes.includes(type)) {
     throw { statusCode: 400, message: "Unsupported employee letter type" };
@@ -335,6 +337,7 @@ export const emailEmployeeLetter = async (req, res) => {
 };
 
 const getPreparedEmployeeEmailSignature = async (req) => {
+  assertEmployeeAccess(req.user, req.params.id);
   const employee = await Employee.findOne({
     _id: req.params.id,
     tenantId: req.user.tenantId,

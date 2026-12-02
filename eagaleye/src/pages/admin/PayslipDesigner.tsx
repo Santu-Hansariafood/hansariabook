@@ -64,6 +64,7 @@ const samplePayslip: Payslip = {
     specialAllowance: 22250,
   },
   deductions: { pf: 5040, esi: 610, pt: 200 },
+  employerContributions: { pf: 5040 },
   isActive: true,
   createdAt: new Date().toISOString(),
 };

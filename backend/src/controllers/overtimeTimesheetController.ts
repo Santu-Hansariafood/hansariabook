@@ -47,6 +47,7 @@ export const listPendingOvertimeTimesheets = async (req, res) => {
     page,
     limit,
     offset,
+    req.user.role === "hr" ? req.user.employeeIds : undefined,
   );
   res.status(200).json({ success: true, data });
 };
@@ -74,6 +75,7 @@ export const reviewOvertimeTimesheet = async (req, res) => {
     req.user.userId,
     status,
     typeof reviewNote === "string" ? reviewNote.trim() : undefined,
+    req.user.role === "hr" ? req.user.employeeIds : undefined,
   );
   res.status(200).json({ success: true, data: timesheet });
 };

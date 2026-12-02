@@ -17,6 +17,11 @@ import {
 } from "../services/faceVerificationService";
 import { meetsFaceMatchThreshold } from "../services/faceVerificationRules";
 import { readPagination } from "../utils/pagination";
+import {
+  assertEmployeeAccess,
+  assertEmployeeRecordAccess,
+  employeeAssignmentFilter,
+} from "../utils/hrEmployeeAccess";
 import { getIndiaBusinessDate } from "../utils/businessTime";
 import { isValidDateOnly } from "../utils/holidayValidation";
 import { requireEmployeeFacePunch } from "../utils/attendancePermissions";
@@ -123,11 +128,15 @@ export const listAttendanceRecords = async (req, res) => {
   const filter = {
     tenantId: req.user.tenantId,
     ...(req.user.role === "employee" && { employeeId: req.user.employeeId }),
-    ...(req.user.role !== "employee" &&
-      typeof req.query.employeeId === "string" && {
-        employeeId: req.query.employeeId,
-      }),
+    ...employeeAssignmentFilter(req.user),
   };
+  if (
+    req.user.role !== "employee" &&
+    typeof req.query.employeeId === "string"
+  ) {
+    assertEmployeeAccess(req.user, req.query.employeeId);
+    filter.employeeId = req.query.employeeId;
+  }
   if (typeof req.query.date === "string") {
     if (!isValidDateOnly(req.query.date)) {
       throw { statusCode: 400, message: "A valid attendance date is required" };
@@ -184,6 +193,7 @@ export const getTodayAttendanceRecord = async (req, res) => {
       message: "An employee ID is required",
     };
   }
+  assertEmployeeAccess(req.user, employeeId);
   const record = await AttendanceRecord.findOne({
     tenantId: req.user.tenantId,
     employeeId,
@@ -208,6 +218,7 @@ export const getAttendanceRecord = async (req, res) => {
     _id: req.params.id,
     tenantId: req.user.tenantId,
     ...(req.user.role === "employee" && { employeeId: req.user.employeeId }),
+    ...employeeAssignmentFilter(req.user),
   })
     .select("+punchInFaceImagePath +punchOutFaceImagePath")
     .lean();
@@ -221,16 +232,28 @@ export const getAttendanceRecord = async (req, res) => {
 };
 
 export const updateAttendanceRecord = async (req, res) => {
+  await assertAttendanceRecordAssignment(req, req.params.id);
   const record = await attendanceAdminService.updateAttendanceRecord(
     req.user.tenantId,
     req.params.id,
     req.user.userId,
     req.body,
+    req.user.role === "hr" ? req.user.employeeIds : undefined,
   );
   res.set("Cache-Control", "private, no-store");
   res
     .status(200)
     .json({ success: true, data: await addAttendanceFaceImageUrls(record) });
+};
+
+const assertAttendanceRecordAssignment = async (req, recordId) => {
+  if (req.user.role !== "hr") return;
+  const record = await AttendanceRecord.findOne({
+    _id: recordId,
+    tenantId: req.user.tenantId,
+  }).select("employeeId");
+  if (!record) throw { statusCode: 404, message: "Attendance record not found" };
+  assertEmployeeRecordAccess(req.user, record);
 };
 
 export const saveStationAttendanceEntry = async (req, res) => {
@@ -241,6 +264,7 @@ export const saveStationAttendanceEntry = async (req, res) => {
   if (!mongoose.isValidObjectId(employeeId)) {
     throw { statusCode: 400, message: "employeeId must be a valid ID" };
   }
+  assertEmployeeAccess(req.user, employeeId);
   if (!isValidDateOnly(date)) {
     throw { statusCode: 400, message: "A valid attendance date is required" };
   }
@@ -256,10 +280,12 @@ export const saveStationAttendanceEntry = async (req, res) => {
 };
 
 export const approveStationAttendance = async (req, res) => {
+  await assertAttendanceRecordAssignment(req, req.params.id);
   const record = await attendanceAdminService.approveStationAttendance(
     req.user.tenantId,
     req.params.id,
     req.user.userId,
+    req.user.role === "hr" ? req.user.employeeIds : undefined,
   );
   res.set("Cache-Control", "private, no-store");
   res.status(200).json({ success: true, data: record });
@@ -277,18 +303,21 @@ export const approveStationAttendanceForDate = async (req, res) => {
   ) {
     throw { statusCode: 400, message: "employeeId must be a valid ID" };
   }
+  if (employeeId) assertEmployeeAccess(req.user, employeeId);
   const approvedCount =
     await attendanceAdminService.approveStationAttendanceForDate(
       req.user.tenantId,
       date,
       req.user.userId,
       employeeId,
+      req.user.role === "hr" ? req.user.employeeIds : undefined,
     );
   res.set("Cache-Control", "private, no-store");
   res.status(200).json({ success: true, data: { approvedCount } });
 };
 
 export const reviewAttendanceSelfie = async (req, res) => {
+  await assertAttendanceRecordAssignment(req, req.params.id);
   const { punchSide } = req.body;
   if (punchSide !== "punchIn" && punchSide !== "punchOut") {
     throw {
@@ -303,6 +332,7 @@ export const reviewAttendanceSelfie = async (req, res) => {
   const record = await AttendanceRecord.findOne({
     _id: req.params.id,
     tenantId: req.user.tenantId,
+    ...employeeAssignmentFilter(req.user),
   }).select("+punchInFaceImagePath +punchOutFaceImagePath");
   if (!record) {
     throw { statusCode: 404, message: "Attendance record not found" };
@@ -328,6 +358,7 @@ export const getMonthlyAttendanceReport = async (req, res) => {
     req.user.tenantId,
     req.query.month,
     req.query.year,
+    req.user.role === "hr" ? req.user.employeeIds : undefined,
   );
   res.set("Cache-Control", "private, no-store");
   res.status(200).json({ success: true, data: rows });
@@ -925,6 +956,7 @@ export const getMusterRoll = async (req, res) => {
     Number(year),
     branchId,
     departmentId,
+    req.user.role === "hr" ? req.user.employeeIds : undefined,
   );
   res.status(200).json({ success: true, data });
 };
@@ -935,6 +967,7 @@ export const getAttendanceSummary = async (req, res) => {
     req.user.tenantId,
     date,
     branchId,
+    req.user.role === "hr" ? req.user.employeeIds : undefined,
   );
   res.status(200).json({ success: true, data });
 };

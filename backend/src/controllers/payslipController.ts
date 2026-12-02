@@ -6,6 +6,7 @@ import LeaveBalance from "../models/LeaveBalance";
 import { getOrCreatePayslipTemplate } from "../services/payslipTemplateService";
 import { buildPayslipPdf } from "../services/payslipPdfService";
 import { getPayslipPassword } from "../services/payslipSecurityService";
+import { employeeAssignmentFilter } from "../utils/hrEmployeeAccess";
 
 const parseOptionalPeriodNumber = (value, label, minimum, maximum) => {
   if (value === undefined || value === "") return undefined;
@@ -46,6 +47,9 @@ const getPayslipFilter = async (req, month?: number, year?: number) => {
       filter.payrollRunId = { $in: [] };
       return filter;
     }
+  }
+  if (req.user.role === "hr") {
+    Object.assign(filter, employeeAssignmentFilter(req.user));
   }
   const approvedRuns = await PayrollRun.find({
     tenantId: req.user.tenantId,

@@ -64,6 +64,11 @@ const adminNav: NavItem[] = [
     path: "/admin/leave-approvals",
     icon: ClipboardCheck,
   },
+  {
+    title: "Leave Balances",
+    path: "/admin/leave-balances",
+    icon: CalendarDays,
+  },
   { title: "Overtime Approvals", path: "/admin/overtime", icon: Clock3 },
   {
     title: "Holidays",

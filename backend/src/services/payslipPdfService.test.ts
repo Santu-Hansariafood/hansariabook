@@ -34,6 +34,7 @@ test("builds a password-protected single-page PDF with the company logo and leav
       specialAllowance: 22250,
     },
     deductions: { pf: 5040, esi: 610, pt: 200 },
+    employerContributions: { pf: 5040 },
     leaveBalances: Array.from({ length: 12 }, (_, index) => ({
       allotted: 12,
       used: index + 1,

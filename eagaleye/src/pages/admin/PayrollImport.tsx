@@ -330,7 +330,8 @@ const PayrollImport = () => {
                       "HRA",
                       "Conveyance",
                       "Special allowance",
-                      "PF",
+                      "Employee PF",
+                      "Employer PF",
                       "ESI",
                       "Professional tax",
                     ].map((label) => (
@@ -355,6 +356,7 @@ const PayrollImport = () => {
                         row.conveyance,
                         row.specialAllowance,
                         row.pfDeduction,
+                        row.employerPfContribution ?? 0,
                         row.esiDeduction,
                         row.ptDeduction,
                       ].map((amount, index) => (
@@ -391,7 +393,8 @@ const PayrollImport = () => {
                         ["HRA", row.hra],
                         ["Conveyance", row.conveyance],
                         ["Special allowance", row.specialAllowance],
-                        ["PF", row.pfDeduction],
+                        ["Employee PF", row.pfDeduction],
+                        ["Employer PF", row.employerPfContribution ?? 0],
                         ["ESI", row.esiDeduction],
                         ["Professional tax", row.ptDeduction],
                       ] as [string, number | string][]
@@ -541,7 +544,7 @@ const PayrollImport = () => {
                   </div>
                   <div>
                     <dt className="text-xs text-primary-500 dark:text-ink-muted">
-                      Net pay
+                      In-hand salary
                     </dt>
                     <dd className="mt-1 font-semibold tabular-nums">
                       {formatCurrency(selectedBatch.totalNet)}
@@ -561,7 +564,8 @@ const PayrollImport = () => {
                           "LOP",
                           "Gross",
                           "Deductions",
-                          "Net",
+                          "Employer PF",
+                          "In-hand",
                         ].map((label) => (
                           <th
                             key={label}
@@ -607,6 +611,11 @@ const PayrollImport = () => {
                               {formatCurrency(row.totalDeductions)}
                             </td>
                             <td className="whitespace-nowrap px-3 py-3 tabular-nums">
+                              {formatCurrency(
+                                row.employerContributions?.pf ?? 0,
+                              )}
+                            </td>
+                            <td className="whitespace-nowrap px-3 py-3 tabular-nums">
                               {formatCurrency(row.netSalary)}
                             </td>
                           </tr>
@@ -639,7 +648,13 @@ const PayrollImport = () => {
                               ["LOP", row.lopDays],
                               ["Gross", formatCurrency(row.grossSalary)],
                               ["Deductions", formatCurrency(row.totalDeductions)],
-                              ["Net", formatCurrency(row.netSalary)],
+                              [
+                                "Employer PF",
+                                formatCurrency(
+                                  row.employerContributions?.pf ?? 0,
+                                ),
+                              ],
+                              ["In-hand", formatCurrency(row.netSalary)],
                             ] as [string, number | string][]
                           ).map(([label, value]) => (
                             <div

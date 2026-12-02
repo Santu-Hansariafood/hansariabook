@@ -16,6 +16,8 @@ export interface LeaveTypeOption {
   code: string;
   isActive: boolean;
   defaultDaysPerYear?: number;
+  carryForwardEnabled?: boolean;
+  maxCarryForwardDays?: number;
 }
 
 export const leaveService = {
@@ -29,8 +31,20 @@ export const leaveService = {
     name: string;
     code: string;
     defaultDaysPerYear: number;
+    carryForwardEnabled?: boolean;
+    maxCarryForwardDays?: number;
   }): Promise<LeaveTypeOption> => {
     return (await api.post("/api/leave-types", data)).data
+      .data as LeaveTypeOption;
+  },
+  updateType: async (
+    id: string,
+    data: {
+      carryForwardEnabled: boolean;
+      maxCarryForwardDays: number;
+    },
+  ): Promise<LeaveTypeOption> => {
+    return (await api.put(`/api/leave-types/${id}`, data)).data
       .data as LeaveTypeOption;
   },
   getAll: async (

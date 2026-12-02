@@ -12,8 +12,21 @@ import {
   readAssetUpdateInput,
 } from "../utils/assetValidation";
 import { readPagination } from "../utils/pagination";
+import {
+  assertEmployeeAccess,
+  employeeAssignmentFilter,
+} from "../utils/hrEmployeeAccess";
 
 const getAssetKey = (value: string) => value.toLocaleLowerCase("en");
+
+const assertAssetAssignmentAccess = async (req, assetId) => {
+  if (req.user.role !== "hr") return;
+  const asset = await AssetItem.findOne({
+    _id: assetId,
+    tenantId: req.user.tenantId,
+  }).select("employeeId");
+  if (asset?.employeeId) assertEmployeeAccess(req.user, asset.employeeId);
+};
 
 const getEmployeeOrThrow = async (tenantId, employeeId: string) => {
   const employee = await Employee.findOne({
@@ -107,6 +120,14 @@ const populateAsset = (query) =>
 export const listAssets = async (req, res) => {
   const { page, limit, offset } = readPagination(req.query);
   const filter = { tenantId: req.user.tenantId };
+  if (req.user.role === "hr") {
+    Object.assign(filter, {
+      $or: [
+        { status: "AVAILABLE" },
+        { employeeId: { $in: req.user.employeeIds ?? [] } },
+      ],
+    });
+  }
   if (req.query.status !== undefined) {
     const status =
       typeof req.query.status === "string"
@@ -234,6 +255,7 @@ export const createAssetStock = async (req, res) => {
 };
 
 export const updateAsset = async (req, res) => {
+  await assertAssetAssignmentAccess(req, req.params.id);
   const { assetName, assetKey, category } = readAssetUpdateInput(req.body);
   const asset = await AssetItem.findOneAndUpdate(
     {
@@ -254,6 +276,7 @@ export const updateAsset = async (req, res) => {
 };
 
 export const deleteAvailableAsset = async (req, res) => {
+  await assertAssetAssignmentAccess(req, req.params.id);
   const asset = await AssetItem.findOneAndDelete({
     _id: req.params.id,
     tenantId: req.user.tenantId,
@@ -276,6 +299,7 @@ export const deleteAvailableAsset = async (req, res) => {
 };
 
 export const retireAssignedAsset = async (req, res) => {
+  await assertAssetAssignmentAccess(req, req.params.id);
   const asset = await AssetItem.findOneAndUpdate(
     {
       _id: req.params.id,
@@ -306,6 +330,7 @@ export const assignAsset = async (req, res) => {
   if (!category || category.length > 80) {
     throw { statusCode: 400, message: "A valid asset category is required" };
   }
+  assertEmployeeAccess(req.user, employeeId);
   const employee = await getEmployeeOrThrow(req.user.tenantId, employeeId);
   const issuedAt = new Date();
   const asset = await AssetItem.findOneAndUpdate(
@@ -358,6 +383,7 @@ export const getAssetEmailPreview = async (req, res) => {
     _id: req.params.id,
     tenantId: req.user.tenantId,
     status: "ASSIGNED",
+    ...employeeAssignmentFilter(req.user),
   });
   if (!asset?.employeeId) {
     throw { statusCode: 404, message: "Assigned asset not found" };
@@ -383,6 +409,7 @@ export const resendAssetEmail = async (req, res) => {
     _id: req.params.id,
     tenantId: req.user.tenantId,
     status: "ASSIGNED",
+    ...employeeAssignmentFilter(req.user),
   });
   if (!asset?.employeeId) {
     throw { statusCode: 404, message: "Assigned asset not found" };
@@ -422,6 +449,7 @@ export const listAssetRequests = async (req, res) => {
   const filter = {
     tenantId: req.user.tenantId,
     ...(isEmployee && { employeeId: req.user.employeeId }),
+    ...employeeAssignmentFilter(req.user),
     ...(typeof req.query.status === "string" && {
       status: req.query.status.toUpperCase(),
     }),
@@ -527,6 +555,7 @@ export const reviewAssetRequest = async (req, res) => {
         _id: req.params.id,
         tenantId: req.user.tenantId,
         status: "PENDING",
+        ...employeeAssignmentFilter(req.user),
       },
       {
         $set: {
@@ -553,6 +582,7 @@ export const reviewAssetRequest = async (req, res) => {
       _id: req.params.id,
       tenantId: req.user.tenantId,
       status: "PENDING",
+      ...employeeAssignmentFilter(req.user),
     },
     { $set: { status: "PROCESSING" } },
     { new: true },

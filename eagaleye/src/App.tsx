@@ -25,6 +25,7 @@ const EmployeeList = lazy(() => import("./pages/admin/EmployeeList"));
 const HRManagement = lazy(() => import("./pages/admin/HRManagement"));
 const AttendanceSummary = lazy(() => import("./pages/admin/AttendanceSummary"));
 const LeaveApprovals = lazy(() => import("./pages/admin/LeaveApprovals"));
+const LeaveBalances = lazy(() => import("./pages/admin/LeaveBalances"));
 const AttendanceKiosk = lazy(() => import("./pages/admin/AttendanceKiosk"));
 const OvertimeTimesheetPage = lazy(
   () => import("./pages/employee/OvertimeTimesheetPage"),
@@ -180,6 +181,10 @@ function App() {
               <Route
                 path="/admin/leave-approvals"
                 element={<LeaveApprovals />}
+              />
+              <Route
+                path="/admin/leave-balances"
+                element={<LeaveBalances />}
               />
               <Route path="/admin/payslip" element={<PayslipDesigner />} />
               <Route path="/admin/payroll" element={<PayrollImport />} />

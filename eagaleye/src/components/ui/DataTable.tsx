@@ -27,6 +27,7 @@ interface DataTableProps<T> {
   emptyMessage?: ReactNode;
   minWidthClassName?: string;
   pagination?: DataTablePagination;
+  renderTabletRow?: (row: T) => ReactNode;
 }
 
 /** Column headers become the field labels on the mobile card layout. */
@@ -43,6 +44,7 @@ const DataTable = <T,>({
   emptyMessage = "No records found.",
   minWidthClassName = "min-w-full",
   pagination,
+  renderTabletRow,
 }: DataTableProps<T>) => {
   const pageCount = Math.max(pagination?.totalPages ?? 1, 1);
   const firstItem =
@@ -55,8 +57,10 @@ const DataTable = <T,>({
 
   return (
     <>
-      {/* Desktop and tablet: full table */}
-      <div className="hidden overflow-x-auto md:block">
+      {/* Large screens: full table */}
+      <div
+        className={`hidden overflow-x-auto ${renderTabletRow ? "lg:block" : "md:block"}`}
+      >
         <table
           className={`w-full ${minWidthClassName} text-left text-sm`}
           aria-busy={loading}
@@ -157,6 +161,30 @@ const DataTable = <T,>({
           ))
         )}
       </ul>
+
+      {renderTabletRow && (
+        <ul
+          className="hidden divide-y divide-primary-100 dark:divide-night-line md:block lg:hidden"
+          aria-busy={loading}
+          aria-label="Compact table rows"
+        >
+          {loading ? (
+            <li className="px-4 py-10 text-center text-primary-500 dark:text-ink-muted">
+              <span className="inline-flex items-center gap-3">
+                <Spinner /> Loading...
+              </span>
+            </li>
+          ) : data.length === 0 ? (
+            <li className="px-4 py-10 text-center">{emptyMessage}</li>
+          ) : (
+            data.map((row) => (
+              <li key={rowKey(row)} className="px-4 py-3">
+                {renderTabletRow(row)}
+              </li>
+            ))
+          )}
+        </ul>
+      )}
 
       {pagination && (
         <footer className="flex items-center justify-between gap-3 border-t border-primary-100 px-4 py-3 text-sm text-primary-500 dark:border-night-line dark:text-ink-muted">

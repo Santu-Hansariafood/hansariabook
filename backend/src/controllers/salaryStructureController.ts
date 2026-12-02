@@ -1,6 +1,10 @@
 import SalaryStructure from "../models/SalaryStructure";
 import Employee from "../models/Employee";
 import { readPagination } from "../utils/pagination";
+import {
+  assertEmployeeAccess,
+  employeeAssignmentFilter,
+} from "../utils/hrEmployeeAccess";
 
 const readAmount = (value, label, fallback = 0) => {
   const amount =
@@ -32,6 +36,7 @@ export const listSalaryStructures = async (req, res) => {
       employeeId: req.user.employeeId,
       isActive: true,
     }),
+    ...employeeAssignmentFilter(req.user),
   };
   const items = await SalaryStructure.find(filter)
     .skip(offset)
@@ -58,6 +63,7 @@ export const createSalaryStructure = async (req, res) => {
     conveyance,
     specialAllowance,
     pfDeduction,
+    employerPfContribution,
     esiDeduction,
     ptDeduction,
   } = req.body;
@@ -67,6 +73,7 @@ export const createSalaryStructure = async (req, res) => {
       message: "employeeId, salaryType, and basicSalary are required",
     };
   }
+  assertEmployeeAccess(req.user, employeeId);
   if (
     !(await Employee.exists({
       _id: employeeId,
@@ -84,7 +91,11 @@ export const createSalaryStructure = async (req, res) => {
     hra: readAmount(hra, "HRA"),
     conveyance: readAmount(conveyance, "Conveyance"),
     specialAllowance: readAmount(specialAllowance, "Special allowance"),
-    pfDeduction: readAmount(pfDeduction, "PF deduction"),
+    pfDeduction: readAmount(pfDeduction, "Employee PF contribution"),
+    employerPfContribution: readAmount(
+      employerPfContribution,
+      "Employer PF contribution",
+    ),
     esiDeduction: readAmount(esiDeduction, "ESI deduction"),
     ptDeduction: readAmount(ptDeduction, "Professional tax"),
   };
@@ -132,6 +143,7 @@ export const getSalaryStructure = async (req, res) => {
     _id: req.params.id,
     tenantId: req.user.tenantId,
     ...(req.user.role === "employee" && { employeeId: req.user.employeeId }),
+    ...employeeAssignmentFilter(req.user),
   });
   if (!salaryStructure) {
     throw { statusCode: 404, message: "Salary structure not found" };
@@ -147,12 +159,14 @@ export const updateSalaryStructure = async (req, res) => {
     conveyance,
     specialAllowance,
     pfDeduction,
+    employerPfContribution,
     esiDeduction,
     ptDeduction,
   } = req.body;
   const existing = await SalaryStructure.findOne({
     _id: req.params.id,
     tenantId: req.user.tenantId,
+    ...employeeAssignmentFilter(req.user),
   });
   if (!existing) {
     throw { statusCode: 404, message: "Salary structure not found" };
@@ -166,7 +180,16 @@ export const updateSalaryStructure = async (req, res) => {
       "Special allowance",
       existing.specialAllowance,
     ),
-    pfDeduction: readAmount(pfDeduction, "PF deduction", existing.pfDeduction),
+    pfDeduction: readAmount(
+      pfDeduction,
+      "Employee PF contribution",
+      existing.pfDeduction,
+    ),
+    employerPfContribution: readAmount(
+      employerPfContribution,
+      "Employer PF contribution",
+      existing.employerPfContribution ?? 0,
+    ),
     esiDeduction: readAmount(
       esiDeduction,
       "ESI deduction",
@@ -206,7 +229,11 @@ export const updateSalaryStructure = async (req, res) => {
     updatedBy: req.user.userId,
   };
   const salaryStructure = await SalaryStructure.findOneAndUpdate(
-    { _id: req.params.id, tenantId: req.user.tenantId },
+    {
+      _id: req.params.id,
+      tenantId: req.user.tenantId,
+      ...employeeAssignmentFilter(req.user),
+    },
     { $set: updates },
     { new: true, runValidators: true },
   );

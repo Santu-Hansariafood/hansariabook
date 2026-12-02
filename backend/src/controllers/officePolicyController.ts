@@ -112,7 +112,7 @@ export const saveOfficePolicy = async (req, res) => {
   const queued = sendEmail
     ? await enqueueCurrentOfficePolicyEmails(
         req.user.tenantId,
-        undefined,
+        req.user.role === "hr" ? req.user.employeeIds : undefined,
         true,
       )
     : 0;

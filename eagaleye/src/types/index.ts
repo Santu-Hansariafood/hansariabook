@@ -28,6 +28,9 @@ export interface Employee {
   name: string;
   mobile: string;
   email?: string;
+  guardianName?: string;
+  emergencyContactNumber?: string;
+  highestEducation?: "NONE" | "SECONDARY" | "HIGHER_SECONDARY" | "GRADUATION" | "MASTERS";
   ifscCode?: string;
   bankDetails?: EmployeeBankDetails;
   dateOfBirth?: string;
@@ -79,6 +82,7 @@ export interface LeaveBalance {
   leaveTypeId: string | { _id: string; name: string };
   year: number;
   allotted: number;
+  carryForwarded?: number;
   used: number;
   remaining: number;
   isActive: boolean;
@@ -116,6 +120,7 @@ export interface SalaryStructure {
   conveyance: number;
   specialAllowance: number;
   pfDeduction: number;
+  employerPfContribution?: number;
   esiDeduction: number;
   ptDeduction: number;
   grossSalary: number;
@@ -236,6 +241,10 @@ export interface PayslipDeductions {
   pt?: number;
 }
 
+export interface PayslipEmployerContributions {
+  pf?: number;
+}
+
 export interface PayslipEmployee {
   _id: string;
   name: string;
@@ -251,6 +260,7 @@ export interface PayslipLeaveBalance {
   _id: string;
   leaveTypeId: string | { _id: string; name: string };
   allotted: number;
+  carryForwarded?: number;
   used: number;
   remaining: number;
 }
@@ -271,6 +281,7 @@ export interface Payslip {
   netSalary: number;
   earnings?: PayslipEarnings;
   deductions?: PayslipDeductions;
+  employerContributions?: PayslipEmployerContributions;
   isActive: boolean;
   createdAt: string;
 }

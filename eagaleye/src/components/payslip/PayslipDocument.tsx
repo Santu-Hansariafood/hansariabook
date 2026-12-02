@@ -106,10 +106,11 @@ const PayslipDocument = ({
   const leaveTotals = leaveBalances.reduce(
     (totals, balance) => ({
       allotted: totals.allotted + balance.allotted,
+      carryForwarded: totals.carryForwarded + (balance.carryForwarded ?? 0),
       used: totals.used + balance.used,
       remaining: totals.remaining + balance.remaining,
     }),
-    { allotted: 0, used: 0, remaining: 0 },
+    { allotted: 0, carryForwarded: 0, used: 0, remaining: 0 },
   );
   const earnings = [
     ["Basic salary", payslip.earnings?.basic ?? 0],
@@ -118,7 +119,7 @@ const PayslipDocument = ({
     ["Special allowance", payslip.earnings?.specialAllowance ?? 0],
   ] as const;
   const deductions = [
-    ["Provident fund", payslip.deductions?.pf ?? 0],
+    ["Employee PF", payslip.deductions?.pf ?? 0],
     ["ESI", payslip.deductions?.esi ?? 0],
     ["Professional tax", payslip.deductions?.pt ?? 0],
   ] as const;
@@ -224,7 +225,7 @@ const PayslipDocument = ({
               </div>
             )}
             <div>
-              <dt className="text-neutral-500">Gross earnings</dt>
+              <dt className="text-neutral-500">Gross salary</dt>
               <dd className="mt-0.5 font-medium tabular-nums text-neutral-900">
                 {formatAmount(payslip.grossSalary, template.currency)}
               </dd>
@@ -233,6 +234,15 @@ const PayslipDocument = ({
               <dt className="text-neutral-500">Deductions</dt>
               <dd className="mt-0.5 font-medium tabular-nums text-neutral-900">
                 {formatAmount(payslip.totalDeductions, template.currency)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-neutral-500">Employer PF contribution</dt>
+              <dd className="mt-0.5 font-medium tabular-nums text-neutral-900">
+                {formatAmount(
+                  payslip.employerContributions?.pf ?? 0,
+                  template.currency,
+                )}
               </dd>
             </div>
           </dl>
@@ -286,7 +296,7 @@ const PayslipDocument = ({
         <section className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-neutral-900 px-4 py-3 text-white">
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/70">
-              Net pay
+              In-hand salary
             </p>
             <p className="mt-0.5 font-heading text-2xl font-semibold">
               {formatAmount(payslip.netSalary, template.currency)}
@@ -333,10 +343,11 @@ const PayslipDocument = ({
               ? "Payroll year"
               : payslip.payrollRunId.year}
           </h2>
-          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-5">
             {[
               ["Leave taken this month", payslip.leaveDays],
               ["Yearly entitlement", leaveTotals.allotted],
+              ["Carried forward", leaveTotals.carryForwarded],
               ["Used this year", leaveTotals.used],
               ["Available balance", leaveTotals.remaining],
             ].map(([label, value]) => (
@@ -359,7 +370,10 @@ const PayslipDocument = ({
                     {lookupName(balance.leaveTypeId, "name") || "Leave"}
                   </span>
                   <span className="shrink-0 tabular-nums">
-                    {balance.used} used · {balance.remaining} left
+                    {balance.used} used
+                    {(balance.carryForwarded ?? 0) > 0 &&
+                      ` · ${balance.carryForwarded} carried`}
+                    {` · ${balance.remaining} left`}
                   </span>
                 </li>
               ))}

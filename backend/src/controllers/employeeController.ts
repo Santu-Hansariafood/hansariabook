@@ -30,7 +30,12 @@ import {
 import { ensureEmployeeLoginAccount } from "../services/employeeAccountService";
 import { readPagination } from "../utils/pagination";
 import {
+  assertEmployeeAccess,
+  employeeAssignmentFilter,
+} from "../utils/hrEmployeeAccess";
+import {
   normalizeEmployeeEmail,
+  prepareEmployeeContactData,
   prepareEmployeePrivateData,
 } from "../services/employeeRegistrationService";
 import type { EmployeeEducation } from "../services/employeeRegistrationService";
@@ -97,8 +102,15 @@ export const listEmployees = async (req, res) => {
     limit: String(EMPLOYEE_PAGE_SIZE),
   });
   const limit = EMPLOYEE_PAGE_SIZE;
-  const filter = { tenantId: req.user.tenantId };
-  const items = await Employee.find(filter).skip(offset).limit(limit).lean();
+  const filter = {
+    tenantId: req.user.tenantId,
+    ...employeeAssignmentFilter(req.user, "_id"),
+  };
+  const items = await Employee.find(filter)
+    .sort({ createdAt: -1, _id: -1 })
+    .skip(offset)
+    .limit(limit)
+    .lean();
   const idsFor = (field) => [
     ...new Set(items.map((item) => String(item[field])).filter(Boolean)),
   ];
@@ -185,6 +197,7 @@ export const createEmployee = async (req, res) => {
     attendanceMode,
     salaryStructure,
   } = req.body;
+  if (reportingManagerId) assertEmployeeAccess(req.user, reportingManagerId);
   const normalizedName =
     typeof name === "string" ? name.trim() : "";
   const normalizedMobile = normalizeEmployeeMobile(mobile);
@@ -229,6 +242,7 @@ export const createEmployee = async (req, res) => {
     };
   }
   const normalizedEmail = normalizeEmployeeEmail(email);
+  const contactData = prepareEmployeeContactData(req.body);
   const privateData = prepareEmployeePrivateData(req.body, true);
   const bankDetails = await lookupIfsc(privateData.ifscCode);
   if (!salaryStructure || salaryStructure.salaryType !== "MONTHLY") {
@@ -243,6 +257,7 @@ export const createEmployee = async (req, res) => {
     conveyance: Number(salaryStructure.conveyance ?? 0),
     specialAllowance: Number(salaryStructure.specialAllowance ?? 0),
     pfDeduction: Number(salaryStructure.pfDeduction ?? 0),
+    employerPfContribution: Number(salaryStructure.employerPfContribution ?? 0),
     esiDeduction: Number(salaryStructure.esiDeduction ?? 0),
     ptDeduction: Number(salaryStructure.ptDeduction ?? 0),
   };
@@ -341,6 +356,7 @@ export const createEmployee = async (req, res) => {
         employeeCode,
         name: normalizedName,
         mobile: normalizedMobile,
+        ...contactData,
         joiningDate,
         branchId,
         departmentId,
@@ -399,6 +415,22 @@ export const createEmployee = async (req, res) => {
       created,
       req.user.userId,
     );
+    if (req.user.role === "hr") {
+      const assignmentUpdate = await User.updateOne(
+        { _id: req.user.userId, role: "hr" },
+        {
+          $addToSet: {
+            [`employeeAssignments.${req.user.tenantId}`]: created._id,
+          },
+        },
+      );
+      if (assignmentUpdate.matchedCount !== 1) {
+        throw {
+          statusCode: 404,
+          message: "Your HR account is no longer available",
+        };
+      }
+    }
   } catch (salaryError) {
     if (created) {
       await SalaryStructure.deleteOne({
@@ -549,6 +581,10 @@ export const bulkImportEmployees = async (req, res) => {
       const mobileValue = readImportText(row, "mobile");
       const mobile = normalizeEmployeeMobile(mobileValue);
       const pfUan = readImportText(row, "pfUan");
+      const contactData = prepareEmployeeContactData({
+        guardianName: readImportText(row, "guardianName"),
+        emergencyContactNumber: readImportText(row, "emergencyContactNumber"),
+      });
       const branchName = readImportText(row, "branchName");
       const departmentName = readImportText(row, "departmentName");
       const designationName = readImportText(row, "designationTitle");
@@ -678,7 +714,16 @@ export const bulkImportEmployees = async (req, res) => {
           "specialAllowance",
           "Special allowance",
         ),
-        pfDeduction: readImportAmount(row, "pfDeduction", "PF deduction"),
+        pfDeduction: readImportAmount(
+          row,
+          "pfDeduction",
+          "Employee PF contribution",
+        ),
+        employerPfContribution: readImportAmount(
+          row,
+          "employerPfContribution",
+          "Employer PF contribution",
+        ),
         esiDeduction: readImportAmount(row, "esiDeduction", "ESI deduction"),
         ptDeduction: readImportAmount(row, "ptDeduction", "Professional tax"),
       };
@@ -704,6 +749,7 @@ export const bulkImportEmployees = async (req, res) => {
         employeeCode,
         name,
         mobile,
+        ...contactData,
         joiningDate,
         email,
         ...privateData,
@@ -826,6 +872,7 @@ export const bulkImportEmployees = async (req, res) => {
 };
 
 export const getEmployee = async (req, res) => {
+  assertEmployeeAccess(req.user, req.params.id);
   if (req.user.role === "employee" && req.user.employeeId !== req.params.id) {
     throw {
       statusCode: 403,
@@ -846,6 +893,7 @@ export const getEmployee = async (req, res) => {
 };
 
 export const getEmployeeProfilePhoto = async (req, res) => {
+  assertEmployeeAccess(req.user, req.params.id);
   if (req.user.role === "employee" && req.user.employeeId !== req.params.id) {
     throw {
       statusCode: 403,
@@ -960,6 +1008,7 @@ const updateEmployeePhotoAndFaceProfile = async (
 };
 
 export const uploadEmployeeProfilePhoto = async (req, res) => {
+  assertEmployeeAccess(req.user, req.params.id);
   if (
     req.user.role === "employee" &&
     req.user.employeeId !== req.params.id
@@ -1019,6 +1068,7 @@ export const uploadEmployeeProfilePhoto = async (req, res) => {
 };
 
 export const getEmployeeFaceProfile = async (req, res) => {
+  assertEmployeeAccess(req.user, req.params.id);
   if (req.user.role === "employee" && req.user.employeeId !== req.params.id) {
     throw {
       statusCode: 403,
@@ -1039,6 +1089,7 @@ export const getEmployeeFaceProfile = async (req, res) => {
 };
 
 export const saveEmployeeFaceProfile = async (req, res) => {
+  assertEmployeeAccess(req.user, req.params.id);
   if (req.body?.consent !== true && req.body?.consent !== "true") {
     throw {
       statusCode: 400,
@@ -1105,6 +1156,7 @@ export const saveEmployeeFaceProfile = async (req, res) => {
 };
 
 export const deleteEmployeeFaceProfile = async (req, res) => {
+  assertEmployeeAccess(req.user, req.params.id);
   const employee = await Employee.findOne({
     _id: req.params.id,
     tenantId: req.user.tenantId,
@@ -1138,6 +1190,7 @@ export const deleteEmployeeFaceProfile = async (req, res) => {
 };
 
 export const updateEmployee = async (req, res) => {
+  assertEmployeeAccess(req.user, req.params.id);
   const {
     name,
     mobile,
@@ -1152,6 +1205,8 @@ export const updateEmployee = async (req, res) => {
     district,
     state,
     country,
+    guardianName,
+    emergencyContactNumber,
     pfUan,
     esicNumber,
     insuranceProvider,
@@ -1166,6 +1221,7 @@ export const updateEmployee = async (req, res) => {
     employmentType,
     attendanceMode,
   } = req.body;
+  if (reportingManagerId) assertEmployeeAccess(req.user, reportingManagerId);
   const normalizedEmail =
     email === undefined ? undefined : normalizeEmployeeEmail(email);
   const normalizedName =
@@ -1174,6 +1230,10 @@ export const updateEmployee = async (req, res) => {
     mobile === undefined ? undefined : normalizeEmployeeMobile(mobile);
   const normalizedPfUan =
     pfUan === undefined ? undefined : typeof pfUan === "string" ? pfUan.trim() : "";
+  const contactData =
+    guardianName !== undefined || emergencyContactNumber !== undefined
+      ? prepareEmployeeContactData(req.body)
+      : undefined;
   const optionalFields = [
     "dateOfBirth",
     "gender",
@@ -1185,6 +1245,8 @@ export const updateEmployee = async (req, res) => {
     "district",
     "state",
     "country",
+    "guardianName",
+    "emergencyContactNumber",
     "pfUan",
     "esicNumber",
     "insuranceProvider",
@@ -1272,16 +1334,38 @@ export const updateEmployee = async (req, res) => {
   const currentEducation = currentEmployee.get("education") as
     | EmployeeEducation
     | undefined;
-  const educationUpdate = privateData.education
-    ? {
-        ...currentEducation,
-        ...privateData.education,
-        additional: [
-          ...(currentEducation?.additional ?? []),
-          ...(privateData.education.additional ?? []),
-        ],
-      }
-    : undefined;
+  const educationUpdate =
+    privateData.highestEducation === "NONE"
+      ? undefined
+      : privateData.education || currentEducation
+        ? {
+            ...currentEducation,
+            ...privateData.education,
+            additional: [
+              ...(currentEducation?.additional ?? []),
+              ...(privateData.education?.additional ?? []),
+            ],
+          }
+        : undefined;
+  if (educationUpdate && privateData.highestEducation) {
+    const educationLevelRank = {
+      NONE: -1,
+      SECONDARY: 0,
+      HIGHER_SECONDARY: 1,
+      GRADUATION: 2,
+      MASTERS: 3,
+    } as const;
+    const selectedRank = educationLevelRank[privateData.highestEducation];
+    const formalLevels = [
+      "secondary",
+      "higherSecondary",
+      "graduation",
+      "masters",
+    ] as const;
+    formalLevels.forEach((level, index) => {
+      if (index > selectedRank) delete educationUpdate[level];
+    });
+  }
   const bankDetails =
     privateData.ifscCode &&
     privateData.ifscCode !== currentEmployee.ifscCode?.toUpperCase()
@@ -1385,6 +1469,7 @@ export const updateEmployee = async (req, res) => {
     ...(normalizedMobile !== undefined && { mobile: normalizedMobile }),
     ...(normalizedEmail && { email: normalizedEmail }),
     ...privateData,
+    ...(contactData && contactData),
     ...(educationUpdate && { education: educationUpdate }),
     ...(bankDetails && { bankDetails }),
     ...(dateOfBirth && { dateOfBirth }),
@@ -1421,6 +1506,7 @@ export const updateEmployee = async (req, res) => {
       )
       .map((field) => [field, 1]),
   );
+  if (privateData.highestEducation === "NONE") unset.education = 1;
   if (reportingManagerId === "" || reportingManagerId === null)
     unset.reportingManagerId = 1;
   const employee = await Employee.findOneAndUpdate(
@@ -1470,6 +1556,7 @@ export const updateEmployee = async (req, res) => {
 };
 
 export const deleteEmployee = async (req, res) => {
+  assertEmployeeAccess(req.user, req.params.id);
   const previous = await Employee.findOne({
     _id: req.params.id,
     tenantId: req.user.tenantId,
@@ -1493,6 +1580,7 @@ export const deleteEmployee = async (req, res) => {
 };
 
 export const updateEmployeeStatus = async (req, res) => {
+  assertEmployeeAccess(req.user, req.params.id);
   const { status } = req.body;
   const validStatuses = ["ACTIVE", "INACTIVE", "TERMINATED"];
   if (!status || !validStatuses.includes(status)) {

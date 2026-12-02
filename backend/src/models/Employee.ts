@@ -137,6 +137,26 @@ const employeeSchema = new mongoose.Schema(
     district: { type: String, trim: true, maxlength: 120 },
     state: { type: String, trim: true, maxlength: 120 },
     country: { type: String, trim: true, maxlength: 80, default: "India" },
+    guardianName: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: 120,
+      match: employeeFieldRegex.name,
+    },
+    emergencyContactNumber: {
+      type: String,
+      required: true,
+      trim: true,
+      minlength: 7,
+      maxlength: 32,
+      match: employeeFieldRegex.mobile,
+    },
+    highestEducation: {
+      type: String,
+      enum: ["NONE", "SECONDARY", "HIGHER_SECONDARY", "GRADUATION", "MASTERS"],
+      default: "NONE",
+    },
     pfUan: {
       type: String,
       trim: true,

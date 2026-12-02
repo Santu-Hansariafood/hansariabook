@@ -138,11 +138,19 @@ const LeaveApprovals = () => {
             Review, edit, and action employee leave requests
           </p>
         </div>
-        <div className="flex items-center gap-2 text-sm text-primary-500 dark:text-ink-muted">
-          <Clock3 className="h-4 w-4" aria-hidden="true" />{" "}
-          {filter === "PENDING"
-            ? `${total} awaiting review`
-            : `${total} requests`}
+        <div className="flex flex-wrap items-center gap-3">
+          <Link
+            to="/admin/leave-balances"
+            className="inline-flex min-h-10 items-center rounded-xl border border-primary-200 px-3 text-sm font-medium text-primary-700 hover:bg-primary-50 dark:border-night-line dark:text-ink-soft dark:hover:bg-night-raised"
+          >
+            Manage annual balances
+          </Link>
+          <span className="flex items-center gap-2 text-sm text-primary-500 dark:text-ink-muted">
+            <Clock3 className="h-4 w-4" aria-hidden="true" />{" "}
+            {filter === "PENDING"
+              ? `${total} awaiting review`
+              : `${total} requests`}
+          </span>
         </div>
       </header>
 

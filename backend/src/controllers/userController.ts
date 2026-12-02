@@ -1,19 +1,62 @@
 import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import User from "../models/User";
+import Employee from "../models/Employee";
 import { readPagination } from "../utils/pagination";
 import { isValidEmailAddress } from "../utils/employeeFieldValidation";
+import { assertEmployeeAccess, getAssignedEmployeeIds } from "../utils/hrEmployeeAccess";
+
+const readAssignedEmployeeIds = async (value, tenantId) => {
+  if (!Array.isArray(value)) {
+    throw { statusCode: 400, message: "employeeIds must be an array" };
+  }
+  if (
+    value.some(
+      (id) => typeof id !== "string" || !/^[a-f\d]{24}$/i.test(id),
+    )
+  ) {
+    throw { statusCode: 400, message: "employeeIds must contain valid IDs" };
+  }
+  const ids = [...new Set(value)];
+  const matchingEmployees = await Employee.countDocuments({
+    _id: { $in: ids },
+    tenantId,
+  });
+  if (matchingEmployees !== ids.length) {
+    throw {
+      statusCode: 400,
+      message: "Choose employees from this company only",
+    };
+  }
+  return ids;
+};
 
 export const listUsers = async (req, res) => {
   const { page, limit, offset } = readPagination(req.query);
-  const filter = {
+  const companyFilter = {
     $or: [
       { tenantId: req.user.tenantId },
       { role: "hr" as const, tenantIds: req.user.tenantId },
     ],
   };
+  const employeeVisibilityFilter =
+    req.user.role === "hr"
+      ? {
+          $or: [
+            { role: "admin" as const },
+            { role: "hr" as const },
+            {
+              role: "employee" as const,
+              employeeId: { $in: req.user.employeeIds ?? [] },
+            },
+          ],
+        }
+      : undefined;
+  const filter = employeeVisibilityFilter
+    ? { $and: [companyFilter, employeeVisibilityFilter] }
+    : companyFilter;
   const items = await User.find(filter)
-    .select("-password")
+    .select("-password -employeeAssignments")
     .skip(offset)
     .limit(limit)
     .lean();
@@ -37,10 +80,28 @@ export const listHrUsers = async (req, res) => {
       { tenantIds: req.user.tenantId },
     ],
   })
-    .select("name email isActive createdAt")
+    .select("name email isActive createdAt employeeAssignments")
     .sort({ createdAt: -1 })
     .lean();
-  res.status(200).json({ success: true, data: users });
+  res.status(200).json({
+    success: true,
+    data: users.map((user) => ({
+      _id: user._id,
+      name: user.name,
+      email: user.email,
+      isActive: user.isActive,
+      createdAt: user.createdAt,
+      employeeIds: getAssignedEmployeeIds(user, req.user.tenantId),
+    })),
+  });
+};
+
+export const listAssignableEmployees = async (req, res) => {
+  const employees = await Employee.find({ tenantId: req.user.tenantId })
+    .select("_id name employeeCode")
+    .sort({ name: 1, employeeCode: 1 })
+    .lean();
+  res.status(200).json({ success: true, data: employees });
 };
 
 export const createHrUser = async (req, res) => {
@@ -55,6 +116,10 @@ export const createHrUser = async (req, res) => {
       message: "An HR account must be assigned to a company",
     };
   }
+  const employeeIds = await readAssignedEmployeeIds(
+    req.body?.employeeIds ?? [],
+    req.user.tenantId,
+  );
   if (!name || name.length > 120 || !isValidEmailAddress(email)) {
     throw {
       statusCode: 400,
@@ -77,6 +142,9 @@ export const createHrUser = async (req, res) => {
       role: "hr",
       isActive: true,
       createdBy: req.user.userId,
+      employeeAssignments: {
+        [req.user.tenantId]: employeeIds,
+      },
     });
     res.status(201).json({
       success: true,
@@ -88,6 +156,7 @@ export const createHrUser = async (req, res) => {
         role: user.role,
         isActive: user.isActive,
         createdAt: user.createdAt,
+        employeeIds,
       },
     });
   } catch (error) {
@@ -101,6 +170,48 @@ export const createHrUser = async (req, res) => {
   }
 };
 
+export const updateHrEmployeeAssignments = async (req, res) => {
+  if (!req.user.tenantId) {
+    throw {
+      statusCode: 403,
+      message: "An HR account must be assigned to a company",
+    };
+  }
+  const employeeIds = await readAssignedEmployeeIds(
+    req.body?.employeeIds,
+    req.user.tenantId,
+  );
+  const user = await User.findOneAndUpdate(
+    {
+      _id: req.params.id,
+      role: "hr",
+      $or: [
+        { tenantId: req.user.tenantId },
+        { tenantIds: req.user.tenantId },
+      ],
+    },
+    {
+      $set: {
+        [`employeeAssignments.${req.user.tenantId}`]: employeeIds,
+        updatedBy: req.user.userId,
+      },
+    },
+    { new: true },
+  ).select("name email employeeAssignments");
+  if (!user) {
+    throw { statusCode: 404, message: "HR account not found" };
+  }
+  res.status(200).json({
+    success: true,
+    data: {
+      _id: user._id,
+      name: user.name,
+      email: user.email,
+      employeeIds: getAssignedEmployeeIds(user, req.user.tenantId),
+    },
+  });
+};
+
 export const getUser = async (req, res) => {
   const user = await User.findOne({
     _id: req.params.id,
@@ -108,9 +219,12 @@ export const getUser = async (req, res) => {
       { tenantId: req.user.tenantId },
       { role: "hr", tenantIds: req.user.tenantId },
     ],
-  }).select("-password");
+  }).select("-password -employeeAssignments");
   if (!user) {
     throw { statusCode: 404, message: "User not found" };
+  }
+  if (user.role === "employee") {
+    assertEmployeeAccess(req.user, user.employeeId);
   }
   res.status(200).json({ success: true, data: user });
 };
@@ -145,7 +259,7 @@ export const updateUser = async (req, res) => {
     },
     { $set: updates },
     { new: true, runValidators: true },
-  ).select("-password");
+  ).select("-password -employeeAssignments");
   if (!user) {
     throw { statusCode: 404, message: "User not found" };
   }

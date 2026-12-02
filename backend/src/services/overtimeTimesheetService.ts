@@ -88,8 +88,13 @@ export const listPendingOvertimeTimesheets = async (
   page: number,
   limit: number,
   offset: number,
+  employeeIds?: string[],
 ) => {
-  const filter = { tenantId, status: "PENDING" as const };
+  const filter = {
+    tenantId,
+    status: "PENDING" as const,
+    ...(employeeIds && { employeeId: { $in: employeeIds } }),
+  };
   const [items, total] = await Promise.all([
     OvertimeTimesheet.find(filter)
       .populate("employeeId", "name employeeCode")
@@ -111,9 +116,15 @@ export const reviewOvertimeTimesheet = async (
   reviewerId: string,
   status: "APPROVED" | "REJECTED",
   reviewNote?: string,
+  employeeIds?: string[],
 ) => {
   const timesheet = await OvertimeTimesheet.findOneAndUpdate(
-    { _id: timesheetId, tenantId, status: "PENDING" },
+    {
+      _id: timesheetId,
+      tenantId,
+      status: "PENDING",
+      ...(employeeIds && { employeeId: { $in: employeeIds } }),
+    },
     {
       $set: {
         status,
@@ -126,7 +137,11 @@ export const reviewOvertimeTimesheet = async (
   ).populate("employeeId", "name employeeCode");
   if (timesheet) return timesheet;
 
-  const exists = await OvertimeTimesheet.exists({ _id: timesheetId, tenantId });
+  const exists = await OvertimeTimesheet.exists({
+    _id: timesheetId,
+    tenantId,
+    ...(employeeIds && { employeeId: { $in: employeeIds } }),
+  });
   if (!exists)
     throw { statusCode: 404, message: "Overtime timesheet not found" };
   throw {

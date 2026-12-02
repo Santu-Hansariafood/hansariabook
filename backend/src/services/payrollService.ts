@@ -5,6 +5,49 @@ import SalaryStructure from "../models/SalaryStructure";
 import PayrollRun from "../models/PayrollRun";
 import Payslip from "../models/Payslip";
 
+const roundMoney = (value: number) => Math.round((value || 0) * 100) / 100;
+
+export const calculatePayrollAmounts = (
+  salaryStructure,
+  paidDays: number,
+  totalDays: number,
+) => {
+  const grossSalary = roundMoney(
+    (salaryStructure.grossSalary / totalDays) * paidDays,
+  );
+  const ratio =
+    salaryStructure.grossSalary > 0
+      ? grossSalary / salaryStructure.grossSalary
+      : 0;
+  const earnings = {
+    basic: roundMoney((salaryStructure.basicSalary || 0) * ratio),
+    hra: roundMoney((salaryStructure.hra || 0) * ratio),
+    conveyance: roundMoney((salaryStructure.conveyance || 0) * ratio),
+    specialAllowance: roundMoney(
+      (salaryStructure.specialAllowance || 0) * ratio,
+    ),
+  };
+  const deductions = {
+    pf: roundMoney(salaryStructure.pfDeduction || 0),
+    esi: roundMoney(salaryStructure.esiDeduction || 0),
+    pt: roundMoney(salaryStructure.ptDeduction || 0),
+  };
+  const totalDeductions = roundMoney(
+    deductions.pf + deductions.esi + deductions.pt,
+  );
+  const employerContributions = {
+    pf: roundMoney((salaryStructure.employerPfContribution || 0) * ratio),
+  };
+  return {
+    grossSalary,
+    earnings,
+    deductions,
+    totalDeductions,
+    employerContributions,
+    netSalary: roundMoney(grossSalary - totalDeductions),
+  };
+};
+
 export const calculatePayroll = async (
   tenantId,
   month,
@@ -92,31 +135,11 @@ export const calculatePayroll = async (
       continue;
     }
 
-    const perDaySalary = salaryStructure.grossSalary / totalDaysInMonth;
-    const grossSalary =
-      Math.round(perDaySalary * (presentDays + leaveDays) * 100) / 100;
-    const ratio =
-      salaryStructure.grossSalary > 0
-        ? grossSalary / salaryStructure.grossSalary
-        : 0;
-    const roundMoney = (value) => Math.round((value || 0) * 100) / 100;
-    const earnings = {
-      basic: roundMoney((salaryStructure.basicSalary || 0) * ratio),
-      hra: roundMoney((salaryStructure.hra || 0) * ratio),
-      conveyance: roundMoney((salaryStructure.conveyance || 0) * ratio),
-      specialAllowance: roundMoney(
-        (salaryStructure.specialAllowance || 0) * ratio,
-      ),
-    };
-    const deductionLines = {
-      pf: roundMoney(salaryStructure.pfDeduction || 0),
-      esi: roundMoney(salaryStructure.esiDeduction || 0),
-      pt: roundMoney(salaryStructure.ptDeduction || 0),
-    };
-    const deductions = roundMoney(
-      deductionLines.pf + deductionLines.esi + deductionLines.pt,
+    const amounts = calculatePayrollAmounts(
+      salaryStructure,
+      presentDays + leaveDays,
+      totalDaysInMonth,
     );
-    const netSalary = roundMoney(grossSalary - deductions);
 
     const payslipFilter = {
       payrollRunId: payrollRun._id,
@@ -131,11 +154,7 @@ export const calculatePayroll = async (
       leaveDays,
       lopDays,
       overtimeHours,
-      grossSalary,
-      totalDeductions: deductions,
-      netSalary,
-      earnings,
-      deductions: deductionLines,
+      ...amounts,
       isActive: false,
       emailStatus: "PENDING",
       ...(createdBy && { createdBy }),
@@ -146,9 +165,9 @@ export const calculatePayroll = async (
       { upsert: true, new: true },
     );
 
-    totalGross += grossSalary;
-    totalDeductions += deductions;
-    totalNet += netSalary;
+    totalGross += amounts.grossSalary;
+    totalDeductions += amounts.totalDeductions;
+    totalNet += amounts.netSalary;
   }
 
   payrollRun.totalGross = Math.round(totalGross * 100) / 100;

@@ -3,6 +3,7 @@ import User from "../models/User";
 import Tenant from "../models/Tenant";
 import { isAdminManagedTenant } from "../utils/adminTenantAccess";
 import { normalizeHrTenantIds } from "../utils/hrTenantAssignments";
+import { getAssignedEmployeeIds } from "../utils/hrEmployeeAccess";
 
 export const authenticate = async (req, res, next) => {
   const authHeader = req.headers.authorization;
@@ -30,6 +31,7 @@ export const authenticate = async (req, res, next) => {
     role: decoded.role,
     employeeId:
       typeof decoded.employeeId === "string" ? decoded.employeeId : undefined,
+    employeeIds: [],
   };
   const isCompanySelectionRoute =
     req.baseUrl === "/api/auth" &&
@@ -40,7 +42,7 @@ export const authenticate = async (req, res, next) => {
         _id: req.user.userId,
         role: "hr",
         isActive: true,
-      }).select("tenantId tenantIds"),
+      }).select("tenantId tenantIds employeeAssignments"),
       req.user.tenantId
         ? Tenant.exists({ _id: req.user.tenantId, isActive: true })
         : Promise.resolve(null),
@@ -56,6 +58,7 @@ export const authenticate = async (req, res, next) => {
         message: "Your HR account is not assigned to this company",
       };
     }
+    req.user.employeeIds = getAssignedEmployeeIds(user, req.user.tenantId);
   }
   if (req.user.role === "admin" && !isCompanySelectionRoute) {
     const [user, tenant] = await Promise.all([

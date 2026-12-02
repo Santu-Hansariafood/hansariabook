@@ -4,13 +4,25 @@ const columns: {
   header: string;
   key: keyof PayrollImportInputRow;
   width: number;
+  optional?: boolean;
 }[] = [
   { header: "Employee Code", key: "employeeCode", width: 20 },
   { header: "Basic", key: "basicSalary", width: 16 },
   { header: "HRA", key: "hra", width: 14 },
   { header: "Conveyance", key: "conveyance", width: 16 },
   { header: "Special Allowance", key: "specialAllowance", width: 20 },
-  { header: "PF", key: "pfDeduction", width: 14 },
+  {
+    header: "Employee PF",
+    key: "pfDeduction",
+    width: 16,
+    optional: true,
+  },
+  {
+    header: "Employer PF (Optional)",
+    key: "employerPfContribution",
+    width: 24,
+    optional: true,
+  },
   { header: "ESI", key: "esiDeduction", width: 14 },
   { header: "Professional Tax", key: "ptDeduction", width: 18 },
   { header: "Present Days", key: "presentDays", width: 16 },
@@ -82,7 +94,7 @@ export const downloadPayrollTemplate = async () => {
     ],
     [
       "Pay components",
-      "Enter non-negative values for Basic, HRA, Conveyance, Special Allowance, PF, ESI, and Professional Tax. The server calculates gross pay, deductions, and net pay.",
+      "Enter non-negative values for Basic, HRA, Conveyance, Special Allowance, employee PF, ESI, and Professional Tax. Employer PF is optional and is shown separately; it is not deducted from in-hand pay.",
     ],
     [
       "Attendance",
@@ -139,6 +151,7 @@ export const parsePayrollWorkbook = async (
     if (header) columnNumbers.set(header, columnNumber);
   });
   const missingHeaders = columns
+    .filter(({ optional }) => !optional)
     .map(({ header }) => header)
     .filter((header) => !columnNumbers.has(header.toLocaleLowerCase()));
   if (missingHeaders.length)
@@ -160,7 +173,12 @@ export const parsePayrollWorkbook = async (
       hra: numericCellValue(getValue("HRA")),
       conveyance: numericCellValue(getValue("Conveyance")),
       specialAllowance: numericCellValue(getValue("Special Allowance")),
-      pfDeduction: numericCellValue(getValue("PF")),
+      pfDeduction: numericCellValue(
+        getValue("Employee PF") ?? getValue("PF"),
+      ),
+      employerPfContribution: numericCellValue(
+        getValue("Employer PF (Optional)"),
+      ),
       esiDeduction: numericCellValue(getValue("ESI")),
       ptDeduction: numericCellValue(getValue("Professional Tax")),
       presentDays: numericCellValue(getValue("Present Days")),

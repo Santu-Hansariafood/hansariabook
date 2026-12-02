@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { UserPlus, Users } from "lucide-react";
+import { Save, UserPlus, Users } from "lucide-react";
 import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
 import Spinner from "../../components/ui/Spinner";
@@ -14,7 +14,88 @@ interface HrUser {
   email: string;
   isActive: boolean;
   createdAt: string;
+  employeeIds: string[];
 }
+
+interface AssignableEmployee {
+  _id: string;
+  name: string;
+  employeeCode: string;
+}
+
+interface EmployeePickerProps {
+  employees: AssignableEmployee[];
+  selectedIds: string[];
+  onChange: (ids: string[]) => void;
+  label: string;
+}
+
+const EmployeePicker = ({
+  employees,
+  selectedIds,
+  onChange,
+  label,
+}: EmployeePickerProps) => {
+  const [query, setQuery] = useState("");
+  const filteredEmployees = employees.filter((employee) => {
+    const search = query.trim().toLowerCase();
+    return (
+      !search ||
+      employee.name.toLowerCase().includes(search) ||
+      employee.employeeCode.toLowerCase().includes(search)
+    );
+  });
+
+  const toggleEmployee = (employeeId: string) => {
+    onChange(
+      selectedIds.includes(employeeId)
+        ? selectedIds.filter((id) => id !== employeeId)
+        : [...selectedIds, employeeId],
+    );
+  };
+
+  return (
+    <fieldset className="space-y-2">
+      <legend className="text-sm font-medium text-primary-700 dark:text-ink-soft">
+        {label} ({selectedIds.length} selected)
+      </legend>
+      <input
+        className="field"
+        type="search"
+        placeholder="Search by name or employee ID"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        aria-label="Search employees"
+      />
+      <div className="max-h-48 space-y-1 overflow-y-auto rounded-xl border border-primary-200 p-2 dark:border-night-line">
+        {filteredEmployees.length === 0 ? (
+          <p className="p-2 text-sm text-primary-500 dark:text-ink-muted">
+            No employees found.
+          </p>
+        ) : (
+          filteredEmployees.map((employee) => (
+            <label
+              key={employee._id}
+              className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-primary-700 hover:bg-primary-50 dark:text-ink-soft dark:hover:bg-night-raised"
+            >
+              <input
+                type="checkbox"
+                checked={selectedIds.includes(employee._id)}
+                onChange={() => toggleEmployee(employee._id)}
+              />
+              <span>
+                {employee.name}{" "}
+                <span className="text-primary-500 dark:text-ink-muted">
+                  ({employee.employeeCode})
+                </span>
+              </span>
+            </label>
+          ))
+        )}
+      </div>
+    </fieldset>
+  );
+};
 
 const emptyForm = { name: "", email: "" };
 
@@ -22,15 +103,28 @@ const HRManagement = () => {
   const { user } = useAuth();
   const { showToast } = useToast();
   const [users, setUsers] = useState<HrUser[]>([]);
+  const [employees, setEmployees] = useState<AssignableEmployee[]>([]);
   const [form, setForm] = useState(emptyForm);
+  const [newEmployeeIds, setNewEmployeeIds] = useState<string[]>([]);
+  const [editingHrId, setEditingHrId] = useState<string | null>(null);
+  const [editingEmployeeIds, setEditingEmployeeIds] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSavingAssignments, setIsSavingAssignments] = useState(false);
   const [error, setError] = useState("");
 
   const loadHrUsers = async () => {
     try {
-      const response = await api.get("/api/users/hr");
-      setUsers(Array.isArray(response.data.data) ? response.data.data : []);
+      const [usersResponse, employeesResponse] = await Promise.all([
+        api.get("/api/users/hr"),
+        api.get("/api/users/hr/assignable-employees"),
+      ]);
+      setUsers(Array.isArray(usersResponse.data.data) ? usersResponse.data.data : []);
+      setEmployees(
+        Array.isArray(employeesResponse.data.data)
+          ? employeesResponse.data.data
+          : [],
+      );
       setError("");
     } catch (loadError) {
       setError(extractErrorMessage(loadError));
@@ -49,14 +143,42 @@ const HRManagement = () => {
     setIsSubmitting(true);
     setError("");
     try {
-      await api.post("/api/users/hr", form);
+      await api.post("/api/users/hr", {
+        ...form,
+        employeeIds: newEmployeeIds,
+      });
       setForm(emptyForm);
+      setNewEmployeeIds([]);
       showToast("HR account registered for your company.", "success");
       await loadHrUsers();
     } catch (createError) {
       setError(extractErrorMessage(createError));
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const saveAssignments = async () => {
+    if (!editingHrId) return;
+    setIsSavingAssignments(true);
+    setError("");
+    try {
+      await api.put(`/api/users/hr/${editingHrId}/employees`, {
+        employeeIds: editingEmployeeIds,
+      });
+      setUsers((current) =>
+        current.map((hr) =>
+          hr._id === editingHrId
+            ? { ...hr, employeeIds: editingEmployeeIds }
+            : hr,
+        ),
+      );
+      setEditingHrId(null);
+      showToast("HR employee access updated.", "success");
+    } catch (saveError) {
+      setError(extractErrorMessage(saveError));
+    } finally {
+      setIsSavingAssignments(false);
     }
   };
 
@@ -74,8 +196,8 @@ const HRManagement = () => {
         <p className="page-kicker">Company access</p>
         <h1 className="page-title">HR accounts</h1>
         <p className="page-subtitle">
-          Register HR staff for this company. HR accounts can access this
-          company&apos;s employee and HR data only.
+          Assign employees to each HR account. Unassigned employees are not
+          visible to HR.
         </p>
       </header>
 
@@ -129,6 +251,12 @@ const HRManagement = () => {
               required
             />
           </label>
+          <EmployeePicker
+            employees={employees}
+            selectedIds={newEmployeeIds}
+            onChange={setNewEmployeeIds}
+            label="Employees this HR account can manage"
+          />
           <Button type="submit" isLoading={isSubmitting} fullWidth>
             <UserPlus className="h-4 w-4" aria-hidden="true" />
             Register HR
@@ -172,19 +300,64 @@ const HRManagement = () => {
                     <p className="truncate text-sm text-primary-500 dark:text-ink-muted">
                       {hr.email}
                     </p>
+                    <p className="text-xs text-primary-500 dark:text-ink-muted">
+                      {hr.employeeIds.length} employee
+                      {hr.employeeIds.length === 1 ? "" : "s"} assigned
+                    </p>
                   </div>
-                  <span
-                    className={`w-fit rounded-full px-2.5 py-1 text-xs font-medium ${
-                      hr.isActive
-                        ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
-                        : "bg-primary-100 text-primary-700 dark:bg-night-raised dark:text-ink-muted"
-                    }`}
-                  >
-                    {hr.isActive ? "Active" : "Inactive"}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`w-fit rounded-full px-2.5 py-1 text-xs font-medium ${
+                        hr.isActive
+                          ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
+                          : "bg-primary-100 text-primary-700 dark:bg-night-raised dark:text-ink-muted"
+                      }`}
+                    >
+                      {hr.isActive ? "Active" : "Inactive"}
+                    </span>
+                    <Button
+                      type="button"
+                      onClick={() => {
+                        setEditingHrId(hr._id);
+                        setEditingEmployeeIds(hr.employeeIds);
+                      }}
+                    >
+                      Manage employees
+                    </Button>
+                  </div>
                 </li>
               ))}
             </ul>
+          )}
+          {editingHrId && (
+            <div className="mt-5 space-y-4 rounded-xl border border-primary-200 p-4 dark:border-night-line">
+              <h3 className="font-medium text-primary-900 dark:text-ink">
+                Employee access for{" "}
+                {users.find((hr) => hr._id === editingHrId)?.name}
+              </h3>
+              <EmployeePicker
+                employees={employees}
+                selectedIds={editingEmployeeIds}
+                onChange={setEditingEmployeeIds}
+                label="Employees this HR account can manage"
+              />
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  isLoading={isSavingAssignments}
+                  onClick={() => void saveAssignments()}
+                >
+                  <Save className="h-4 w-4" aria-hidden="true" />
+                  Save access
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => setEditingHrId(null)}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </div>
           )}
         </Card>
       </div>

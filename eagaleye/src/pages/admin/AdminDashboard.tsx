@@ -64,11 +64,17 @@ const AdminDashboard = () => {
             employeeService.getAll(1),
             attendanceService.getSummary(),
             leaveService.getAll(1, 1, "PENDING"),
-            api.get("/api/payroll-runs", { params: { page: 1, limit: 6 } }),
+            user?.role === "admin"
+              ? api.get("/api/payroll-runs", {
+                  params: { page: 1, limit: 6 },
+                })
+              : Promise.resolve(null),
           ]);
 
         if (!isCurrent) return;
-        const payrollRuns = Array.isArray(payrollResponse.data.data.items)
+        const payrollRuns = Array.isArray(
+          payrollResponse?.data.data.items,
+        )
           ? payrollResponse.data.data.items
           : [];
         setDashboard({
@@ -95,7 +101,7 @@ const AdminDashboard = () => {
     return () => {
       isCurrent = false;
     };
-  }, [refreshKey]);
+  }, [refreshKey, user?.role]);
 
   const refreshAttendance = useCallback(async () => {
     if (
@@ -358,6 +364,7 @@ const AdminDashboard = () => {
                   { label: "Manage assets", to: "/assets" },
                   { label: "Review attendance", to: "/admin/attendance" },
                   { label: "Approve leave", to: "/admin/leave-approvals" },
+                  { label: "Assign leave balances", to: "/admin/leave-balances" },
                   { label: "Customise payslip", to: "/admin/payslip" },
                   ...(user?.role === "admin"
                     ? [
@@ -455,10 +462,14 @@ const AdminDashboard = () => {
               ) : (
                 <div className="py-10 text-center">
                   <p className="text-sm font-medium text-primary-800 dark:text-ink-soft">
-                    No payroll runs yet
+                    {user?.role === "hr"
+                      ? "Payroll totals are limited to administrators"
+                      : "No payroll runs yet"}
                   </p>
                   <p className="mt-1 text-xs text-primary-500 dark:text-ink-muted">
-                    Payroll totals will appear after the first run.
+                    {user?.role === "hr"
+                      ? "Assigned employee payslips remain available to HR."
+                      : "Payroll totals will appear after the first run."}
                   </p>
                 </div>
               )}
@@ -507,7 +518,9 @@ const AdminDashboard = () => {
                 </>
               ) : (
                 <p className="mt-2 text-sm text-primary-500 dark:text-ink-muted">
-                  No payroll totals are available yet.
+                  {user?.role === "hr"
+                    ? "Payroll run details are available to company administrators."
+                    : "No payroll totals are available yet."}
                 </p>
               )}
             </article>
