@@ -119,20 +119,25 @@ const DataTable = <T,>({
 
       {/* Mobile: one card per row */}
       <ul
-        className="divide-y divide-primary-100 dark:divide-night-line md:hidden"
+        className="grid gap-3 p-3 md:hidden"
         aria-busy={loading}
       >
         {loading ? (
-          <li className="px-4 py-12 text-center text-primary-500 dark:text-ink-muted">
+          <li className="rounded-2xl border border-primary-100 bg-white/75 px-4 py-12 text-center text-primary-500 shadow-soft dark:border-night-line dark:bg-night-panel/80 dark:text-ink-muted">
             <span className="inline-flex items-center gap-3">
               <Spinner /> Loading...
             </span>
           </li>
         ) : data.length === 0 ? (
-          <li className="px-4 py-12 text-center">{emptyMessage}</li>
+          <li className="rounded-2xl border border-primary-100 bg-white/75 px-4 py-12 text-center shadow-soft dark:border-night-line dark:bg-night-panel/80">
+            {emptyMessage}
+          </li>
         ) : (
           data.map((row) => (
-            <li key={rowKey(row)} className="px-4 py-4">
+            <li
+              key={rowKey(row)}
+              className="rounded-2xl border border-primary-100 bg-white/80 px-4 py-4 shadow-[0_10px_24px_-20px_rgba(15,23,42,0.65)] dark:border-night-line dark:bg-night-panel/85"
+            >
               <dl className="grid gap-2.5">
                 {columns.map((column) => {
                   const label = tableHeaderLabel(column.header);
@@ -149,7 +154,7 @@ const DataTable = <T,>({
                         <dt aria-hidden="true" />
                       )}
                       <dd
-                        className={`min-w-0 text-primary-900 dark:text-ink ${column.cellClassName ?? ""}`}
+                        className={`min-w-0 text-primary-900 dark:text-ink ${column.cellClassName ?? ""} max-sm:text-left max-sm:whitespace-normal`}
                       >
                         {column.render(row)}
                       </dd>
@@ -187,12 +192,12 @@ const DataTable = <T,>({
       )}
 
       {pagination && (
-        <footer className="flex items-center justify-between gap-3 border-t border-primary-100 px-4 py-3 text-sm text-primary-500 dark:border-night-line dark:text-ink-muted">
-          <span>
+        <footer className="flex flex-col items-stretch gap-3 border-t border-primary-100 px-4 py-3 text-sm text-primary-500 dark:border-night-line dark:text-ink-muted sm:flex-row sm:items-center sm:justify-between">
+          <span className="text-center sm:text-left">
             Showing {firstItem}–{lastItem} of {pagination.total} · Page{" "}
             {pagination.page} of {pageCount}
           </span>
-          <div className="flex gap-2">
+          <div className="flex justify-between gap-2 sm:justify-end">
             <Button
               type="button"
               variant="outline"

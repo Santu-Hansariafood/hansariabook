@@ -24,7 +24,7 @@ const BackendActivityMonitor = () => {
       lastPingAt = now;
       requestInProgress = true;
       try {
-        await api.get("/live", { timeout: 10_000 });
+        await api.get("/health", { timeout: 10_000 });
         setIsUnavailable(false);
       } catch {
         setIsUnavailable(true);

@@ -6,7 +6,10 @@ import {
   CalendarDays,
   ClipboardList,
   Clock3,
+  FileText,
+  Package,
   RefreshCw,
+  Upload,
   Users,
 } from "lucide-react";
 import { api } from "../../services/api";
@@ -271,7 +274,7 @@ const AdminDashboard = () => {
       {dashboard && (
         <>
           <section
-            className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
+            className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4"
             aria-label="Workforce summary"
           >
             {metrics.map(({ label, value, note, icon: Icon, iconStyle }) => (
@@ -356,21 +359,42 @@ const AdminDashboard = () => {
                 Go to a common admin task
               </p>
               <nav
-                className="mt-4 divide-y divide-primary-100 dark:divide-night-line"
+                className="mt-4 grid grid-cols-4 gap-2 sm:block sm:divide-y sm:divide-primary-100 sm:dark:divide-night-line"
                 aria-label="Admin sections"
               >
                 {[
-                  { label: "Manage employees", to: "/admin/employees" },
-                  { label: "Manage assets", to: "/assets" },
-                  { label: "Review attendance", to: "/admin/attendance" },
-                  { label: "Approve leave", to: "/admin/leave-approvals" },
-                  { label: "Assign leave balances", to: "/admin/leave-balances" },
-                  { label: "Customise payslip", to: "/admin/payslip" },
+                  {
+                    label: "Manage employees",
+                    to: "/admin/employees",
+                    icon: Users,
+                  },
+                  { label: "Manage assets", to: "/assets", icon: Package },
+                  {
+                    label: "Review attendance",
+                    to: "/admin/attendance",
+                    icon: CalendarCheck,
+                  },
+                  {
+                    label: "Approve leave",
+                    to: "/admin/leave-approvals",
+                    icon: ClipboardList,
+                  },
+                  {
+                    label: "Assign leave balances",
+                    to: "/admin/leave-balances",
+                    icon: CalendarDays,
+                  },
+                  {
+                    label: "Customise payslip",
+                    to: "/admin/payslip",
+                    icon: FileText,
+                  },
                   ...(user?.role === "admin"
                     ? [
                         {
                           label: "Upload payroll register",
                           to: "/admin/payroll",
+                          icon: Upload,
                         },
                       ]
                     : []),
@@ -378,11 +402,16 @@ const AdminDashboard = () => {
                   <Link
                     key={item.to}
                     to={item.to}
-                    className="flex min-h-12 items-center justify-between gap-3 py-3 text-sm font-medium text-primary-700 dark:text-ink-soft transition hover:text-secondary-700 dark:hover:text-secondary-300"
+                    aria-label={item.label}
+                    title={item.label}
+                    className="group flex min-h-12 items-center justify-between gap-3 py-3 text-sm font-medium text-primary-700 transition hover:text-secondary-700 dark:text-ink-soft dark:hover:text-secondary-300 max-sm:flex-col max-sm:justify-center max-sm:gap-2 max-sm:rounded-2xl max-sm:border max-sm:border-primary-100 max-sm:bg-white/80 max-sm:p-2 max-sm:shadow-soft dark:max-sm:border-night-line dark:max-sm:bg-night-panel"
                   >
-                    {item.label}
+                    <span className="hidden h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-white to-secondary-100 text-primary-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_5px_10px_-5px_rgba(15,23,42,0.35)] dark:from-night-panel dark:to-night-raised dark:text-secondary-200 max-sm:flex">
+                      <item.icon className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <span className="max-sm:sr-only">{item.label}</span>
                     <ArrowRight
-                      className="h-4 w-4 text-primary-400 dark:text-ink-faint"
+                      className="h-4 w-4 text-primary-400 dark:text-ink-faint max-sm:hidden"
                       aria-hidden="true"
                     />
                   </Link>

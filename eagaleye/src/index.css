@@ -172,6 +172,56 @@
   .modal-panel {
     @apply flex max-h-[92dvh] w-full max-w-md animate-fade-in-up flex-col overflow-y-auto rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-soft dark:bg-night-panel sm:animate-scale-in sm:rounded-card sm:pb-5;
   }
+
+  @media (max-width: 639px) {
+    .page-kicker {
+      letter-spacing: 0.18em;
+    }
+
+    .page-title {
+      font-size: 1.75rem;
+      line-height: 1.15;
+    }
+
+    .surface {
+      border-radius: 1.5rem;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+      box-shadow:
+        0 14px 30px -22px rgba(15, 23, 42, 0.5),
+        inset 0 1px 0 rgba(255, 255, 255, 0.55);
+      transition-duration: 180ms;
+    }
+
+    .input-card {
+      border-radius: 1.5rem;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+      box-shadow: 0 16px 32px -22px rgba(15, 23, 42, 0.5);
+      transition-duration: 180ms;
+    }
+
+    .input-card:hover {
+      transform: none;
+    }
+
+    .field {
+      font-size: 16px;
+      scroll-margin-top: 6rem;
+    }
+  }
+
+  @media (prefers-color-scheme: dark) and (max-width: 639px) {
+    .surface {
+      box-shadow:
+        0 16px 32px -22px rgba(0, 0, 0, 0.85),
+        inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    }
+
+    .input-card {
+      box-shadow: 0 16px 32px -22px rgba(0, 0, 0, 0.85);
+    }
+  }
 }
 
 @layer utilities {

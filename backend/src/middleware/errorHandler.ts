@@ -9,6 +9,9 @@ const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
     "MongoNetworkError",
     "MongoNetworkTimeoutError",
     "MongoPoolClearedError",
+    "MongoWaitQueueTimeoutError",
+    "MongoNotConnectedError",
+    "MongoTopologyClosedError",
   ].includes(error?.name);
   let statusCode = Number(error?.statusCode || error?.status);
   if (!Number.isInteger(statusCode) || statusCode < 400 || statusCode > 599)

@@ -32,7 +32,7 @@ describe("BackendActivityMonitor", () => {
     });
 
     expect(getMock).toHaveBeenCalledTimes(2);
-    expect(getMock).toHaveBeenNthCalledWith(1, "/live", { timeout: 10_000 });
+    expect(getMock).toHaveBeenNthCalledWith(1, "/health", { timeout: 10_000 });
   });
 
   it("stops liveness checks after the user has been inactive", async () => {

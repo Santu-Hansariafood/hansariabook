@@ -53,22 +53,17 @@ const BottomNav = () => {
 
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-primary-950/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-xl lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-primary-950/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-xl max-sm:backdrop-blur-none lg:hidden"
       aria-label="Mobile navigation"
     >
-      <ul
-        className="mx-auto grid w-full max-w-lg lg:max-w-xl"
-        style={{
-          gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))`,
-        }}
-      >
+      <ul className="mx-auto flex w-full max-w-lg items-center lg:max-w-xl">
         {items.map((item) => (
-          <li key={item.path}>
+          <li key={item.path} className="min-w-0 flex-1">
             <NavLink
               to={item.path}
               end={item.end}
               className={({ isActive }) =>
-                `group flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-medium tracking-wide transition-colors duration-200 active:scale-95 ${
+                `group flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-medium tracking-wide transition-colors duration-200 active:scale-95 max-sm:px-0 ${
                   isActive
                     ? "text-white"
                     : "text-primary-200/70 hover:text-primary-100"
@@ -78,15 +73,15 @@ const BottomNav = () => {
               {({ isActive }) => (
                 <>
                   <span
-                    className={`flex h-7 w-11 items-center justify-center rounded-full transition-colors duration-200 ${
+                    className={`flex h-7 w-11 items-center justify-center rounded-full transition-colors duration-200 max-sm:h-9 max-sm:w-9 max-sm:rounded-2xl ${
                       isActive
-                        ? "bg-secondary-600 text-white shadow-glow"
+                        ? "bg-secondary-600 text-white shadow-glow max-sm:shadow-lg max-sm:shadow-secondary-950/30"
                         : "group-hover:bg-white/10"
                     }`}
                   >
                     <item.icon className="h-5 w-5" aria-hidden="true" />
                   </span>
-                  {item.title}
+                  <span className="max-sm:sr-only">{item.title}</span>
                 </>
               )}
             </NavLink>

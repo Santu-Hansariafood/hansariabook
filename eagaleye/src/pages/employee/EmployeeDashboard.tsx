@@ -144,6 +144,7 @@ const EmployeeDashboard = () => {
     window.matchMedia("(max-width: 639px)").matches,
   );
   const [areDetailsExpanded, setAreDetailsExpanded] = useState(false);
+  const [isSalaryExpanded, setIsSalaryExpanded] = useState(false);
   const [employee, setEmployee] = useState<Employee | null>(null);
   const [balances, setBalances] = useState<LeaveBalance[]>([]);
   const [salary, setSalary] = useState<SalaryStructure | null>(null);
@@ -447,21 +448,26 @@ const EmployeeDashboard = () => {
 
           <section aria-label="Quick access" className="space-y-3">
             <h2 className="page-kicker">Quick access</h2>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+            <div className="grid grid-cols-4 gap-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-6">
               {employeeShortcuts.map((item) => (
                 <Link
                   key={item.path}
                   to={item.path}
-                  className="surface group flex flex-col gap-3 p-4 transition duration-200 hover:-translate-y-0.5 hover:border-secondary-400 active:scale-95"
+                  aria-label={`${item.title}: ${item.description}`}
+                  title={item.title}
+                  className="surface group flex flex-col gap-3 p-4 transition duration-200 hover:-translate-y-0.5 hover:border-secondary-400 active:scale-95 max-sm:min-h-[76px] max-sm:items-center max-sm:justify-center max-sm:gap-1.5 max-sm:rounded-2xl max-sm:p-2 max-sm:text-center max-sm:shadow-lg max-sm:shadow-primary-950/10 max-sm:ring-1 max-sm:ring-white/70 max-sm:hover:-translate-y-0.5 max-sm:hover:shadow-xl max-sm:active:translate-y-0.5 max-sm:active:scale-[0.97]"
                 >
-                  <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-50 text-primary-700 transition-colors duration-200 group-hover:bg-primary-900 group-hover:text-secondary-200 dark:bg-night-panel dark:text-ink-soft dark:group-hover:bg-primary-600 dark:group-hover:text-secondary-100">
-                    <item.icon className="h-6 w-6" aria-hidden="true" />
+                  <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-50 text-primary-700 transition-colors duration-200 group-hover:bg-primary-900 group-hover:text-secondary-200 dark:bg-night-panel dark:text-ink-soft dark:group-hover:bg-primary-600 dark:group-hover:text-secondary-100 max-sm:h-10 max-sm:w-10 max-sm:rounded-xl max-sm:bg-gradient-to-br max-sm:from-white max-sm:to-secondary-100 max-sm:shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_5px_10px_-5px_rgba(15,23,42,0.35)] dark:max-sm:from-night-panel dark:max-sm:to-night-raised">
+                    <item.icon
+                      className="h-6 w-6 max-sm:h-5 max-sm:w-5"
+                      aria-hidden="true"
+                    />
                   </span>
-                  <span className="min-w-0">
+                  <span className="min-w-0 max-sm:sr-only">
                     <span className="block text-sm font-semibold text-primary-900 dark:text-ink">
                       {item.title}
                     </span>
-                    <span className="mt-0.5 block text-xs leading-snug text-primary-500 dark:text-ink-muted">
+                    <span className="mt-0.5 block text-xs leading-snug text-primary-500 dark:text-ink-muted max-sm:hidden">
                       {item.description}
                     </span>
                   </span>
@@ -471,7 +477,7 @@ const EmployeeDashboard = () => {
           </section>
 
           <section
-            className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5"
+            className="grid grid-cols-2 gap-3 lg:grid-cols-5"
             aria-label="Employee overview"
           >
             <Link
@@ -558,11 +564,16 @@ const EmployeeDashboard = () => {
 
           <section className="surface p-5 sm:p-6" aria-label="Scan details">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="page-kicker">Biometric</p>
-                <h2 className="mt-1 font-heading text-2xl font-semibold text-primary-900 dark:text-ink">
-                  Scan details
-                </h2>
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-white to-secondary-100 text-primary-700 shadow-lg shadow-primary-950/10 ring-1 ring-white/70 dark:from-night-panel dark:to-night-raised dark:text-secondary-200 sm:hidden">
+                  <ScanFace className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <div>
+                  <p className="page-kicker">Biometric</p>
+                  <h2 className="mt-1 font-heading text-2xl font-semibold text-primary-900 dark:text-ink">
+                    Scan details
+                  </h2>
+                </div>
               </div>
               <Link
                 to="/attendance"
@@ -607,11 +618,16 @@ const EmployeeDashboard = () => {
           <section className="grid gap-4 lg:grid-cols-2">
             <article className="surface p-5 sm:p-6">
               <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="page-kicker">Leave</p>
-                  <h2 className="mt-1 font-heading text-2xl font-semibold text-primary-900 dark:text-ink">
-                    Your balances
-                  </h2>
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-white to-emerald-100 text-emerald-700 shadow-lg shadow-primary-950/10 ring-1 ring-white/70 dark:from-night-panel dark:to-night-raised dark:text-emerald-300 sm:hidden">
+                    <CalendarDays className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <p className="page-kicker">Leave</p>
+                    <h2 className="mt-1 font-heading text-2xl font-semibold text-primary-900 dark:text-ink">
+                      Your balances
+                    </h2>
+                  </div>
                 </div>
                 <Link
                   to="/leave/apply"
@@ -677,85 +693,128 @@ const EmployeeDashboard = () => {
 
             <article className="surface p-5 sm:p-6">
               <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="page-kicker">Compensation</p>
-                  <h2 className="mt-1 font-heading text-2xl font-semibold text-primary-900 dark:text-ink">
-                    Salary and payslips
-                  </h2>
+                <div className="min-w-0 flex-1">
+                  <div className="hidden sm:block">
+                    <p className="page-kicker">Compensation</p>
+                    <h2 className="mt-1 font-heading text-2xl font-semibold text-primary-900 dark:text-ink">
+                      Salary and payslips
+                    </h2>
+                  </div>
+                  <button
+                    type="button"
+                    aria-expanded={isSalaryExpanded}
+                    aria-controls="employee-salary-details"
+                    onClick={() =>
+                      setIsSalaryExpanded((current) => !current)
+                    }
+                    className="group flex min-h-[72px] w-full items-center gap-3 rounded-2xl border border-white/70 bg-gradient-to-br from-white to-secondary-50 p-3 text-left shadow-lg shadow-primary-950/10 ring-1 ring-primary-100/70 transition duration-200 active:translate-y-0.5 active:scale-[0.99] dark:from-night-panel dark:to-night-raised dark:ring-night-line sm:hidden motion-reduce:transition-none"
+                  >
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-white to-secondary-100 text-secondary-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_5px_10px_-5px_rgba(15,23,42,0.35)] dark:from-night-panel dark:to-night-raised dark:text-secondary-300">
+                      <Wallet className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="page-kicker block">Compensation</span>
+                      <span className="mt-1 block font-heading text-lg font-semibold text-primary-900 dark:text-ink">
+                        Salary and payslips
+                      </span>
+                      <span className="mt-0.5 block text-xs text-primary-500 dark:text-ink-muted">
+                        {isSalaryExpanded ? "Tap to close" : "Tap to view details"}
+                      </span>
+                    </span>
+                    <ChevronDown
+                      className={`h-5 w-5 shrink-0 text-primary-600 transition-transform duration-300 dark:text-ink-muted motion-reduce:transition-none ${
+                        isSalaryExpanded ? "rotate-180" : ""
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </button>
                 </div>
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-secondary-50 text-secondary-700 dark:bg-night-raised dark:text-secondary-300">
+                <span className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-secondary-50 text-secondary-700 dark:bg-night-raised dark:text-secondary-300 sm:flex">
                   <FileText className="h-5 w-5" aria-hidden="true" />
                 </span>
               </div>
-              {salary && (
-                <dl className="mt-4 space-y-3 rounded-xl bg-white/70 p-4 text-sm dark:bg-night-panel/80">
-                  <div className="flex justify-between gap-3">
-                    <dt className="text-primary-600 dark:text-ink-muted">
-                      Monthly gross
-                    </dt>
-                    <dd className="font-semibold tabular-nums text-primary-900 dark:text-ink">
-                      {formatRupees(salary.grossSalary)}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between gap-3">
-                    <dt className="text-primary-600 dark:text-ink-muted">
-                      Estimated deductions
-                    </dt>
-                    <dd className="font-medium tabular-nums text-primary-900 dark:text-ink">
-                      {formatRupees(salaryDeduction)}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between gap-3">
-                    <dt className="text-primary-600 dark:text-ink-muted">
-                      Employer PF contribution
-                    </dt>
-                    <dd className="font-medium tabular-nums text-primary-900 dark:text-ink">
-                      {formatRupees(salary.employerPfContribution ?? 0)}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between gap-3 border-t border-primary-100 pt-3 dark:border-night-line">
-                    <dt className="font-medium text-primary-800 dark:text-ink-soft">
-                      Estimated in-hand salary
-                    </dt>
-                    <dd className="font-semibold tabular-nums text-primary-900 dark:text-ink">
-                      {formatRupees(estimatedNet ?? 0)}
-                    </dd>
-                  </div>
-                </dl>
-              )}
-              {latestPayslip ? (
-                <div className="mt-4 rounded-xl border border-primary-100 p-4 dark:border-night-line">
-                  <p className="text-xs text-primary-500 dark:text-ink-muted">
-                    Latest payslip · issued{" "}
-                    {new Date(latestPayslip.createdAt).toLocaleDateString()}
-                  </p>
-                  <p className="mt-2 text-xs text-primary-500 dark:text-ink-muted">
-                    In-hand salary
-                  </p>
-                  <p className="mt-1 text-xl font-semibold tabular-nums text-primary-900 dark:text-ink">
-                    {formatRupees(latestPayslip.netSalary)}
-                  </p>
-                  <Button
-                    className="mt-3 min-h-11 w-full sm:w-auto"
-                    onClick={() => void downloadLatestPayslip()}
-                    isLoading={downloadingPayslip}
-                  >
-                    <Download className="h-4 w-4" aria-hidden="true" /> Download
-                    PDF
-                  </Button>
-                </div>
-              ) : (
-                <p className="mt-4 rounded-xl bg-primary-50 p-4 text-sm text-primary-600 dark:bg-night-raised dark:text-ink-muted">
-                  No payslip has been issued yet.
-                </p>
-              )}
-              <Link
-                to="/payslips"
-                className="mt-4 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary-700 hover:text-primary-900 dark:text-ink-soft dark:hover:text-ink"
+              <div
+                id="employee-salary-details"
+                aria-hidden={isMobileViewport && !isSalaryExpanded}
+                inert={isMobileViewport && !isSalaryExpanded}
+                className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none sm:grid-rows-[1fr] sm:opacity-100 ${
+                  isSalaryExpanded
+                    ? "grid-rows-[1fr] opacity-100"
+                    : "grid-rows-[0fr] opacity-0"
+                }`}
               >
-                All payslips{" "}
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
+                <div className="min-h-0 overflow-hidden sm:overflow-visible">
+                  {salary && (
+                    <dl className="mt-4 space-y-3 rounded-xl bg-white/70 p-4 text-sm dark:bg-night-panel/80">
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-primary-600 dark:text-ink-muted">
+                          Monthly gross
+                        </dt>
+                        <dd className="font-semibold tabular-nums text-primary-900 dark:text-ink">
+                          {formatRupees(salary.grossSalary)}
+                        </dd>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-primary-600 dark:text-ink-muted">
+                          Estimated deductions
+                        </dt>
+                        <dd className="font-medium tabular-nums text-primary-900 dark:text-ink">
+                          {formatRupees(salaryDeduction)}
+                        </dd>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-primary-600 dark:text-ink-muted">
+                          Employer PF contribution
+                        </dt>
+                        <dd className="font-medium tabular-nums text-primary-900 dark:text-ink">
+                          {formatRupees(salary.employerPfContribution ?? 0)}
+                        </dd>
+                      </div>
+                      <div className="flex justify-between gap-3 border-t border-primary-100 pt-3 dark:border-night-line">
+                        <dt className="font-medium text-primary-800 dark:text-ink-soft">
+                          Estimated in-hand salary
+                        </dt>
+                        <dd className="font-semibold tabular-nums text-primary-900 dark:text-ink">
+                          {formatRupees(estimatedNet ?? 0)}
+                        </dd>
+                      </div>
+                    </dl>
+                  )}
+                  {latestPayslip ? (
+                    <div className="mt-4 rounded-xl border border-primary-100 p-4 dark:border-night-line">
+                      <p className="text-xs text-primary-500 dark:text-ink-muted">
+                        Latest payslip · issued{" "}
+                        {new Date(latestPayslip.createdAt).toLocaleDateString()}
+                      </p>
+                      <p className="mt-2 text-xs text-primary-500 dark:text-ink-muted">
+                        In-hand salary
+                      </p>
+                      <p className="mt-1 text-xl font-semibold tabular-nums text-primary-900 dark:text-ink">
+                        {formatRupees(latestPayslip.netSalary)}
+                      </p>
+                      <Button
+                        className="mt-3 min-h-11 w-full sm:w-auto"
+                        onClick={() => void downloadLatestPayslip()}
+                        isLoading={downloadingPayslip}
+                      >
+                        <Download className="h-4 w-4" aria-hidden="true" />{" "}
+                        Download PDF
+                      </Button>
+                    </div>
+                  ) : (
+                    <p className="mt-4 rounded-xl bg-primary-50 p-4 text-sm text-primary-600 dark:bg-night-raised dark:text-ink-muted">
+                      No payslip has been issued yet.
+                    </p>
+                  )}
+                  <Link
+                    to="/payslips"
+                    className="mt-4 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary-700 hover:text-primary-900 dark:text-ink-soft dark:hover:text-ink"
+                  >
+                    All payslips{" "}
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                </div>
+              </div>
             </article>
           </section>
         </>

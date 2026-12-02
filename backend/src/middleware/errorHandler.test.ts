@@ -51,6 +51,22 @@ test("returns a retryable service-unavailable response for MongoDB outages", () 
   });
 });
 
+test("returns a retryable service-unavailable response when the MongoDB pool is saturated", () => {
+  const error = new Error("Timed out while waiting for a MongoDB connection");
+  error.name = "MongoWaitQueueTimeoutError";
+
+  const result = callErrorHandler(error);
+
+  assert.equal(result.responseStatus, 503);
+  assert.equal(result.headers["Retry-After"], "5");
+  assert.deepEqual(result.responseBody, {
+    success: false,
+    message: "Database is temporarily unavailable. Please retry shortly.",
+    statusCode: 503,
+    requestId: "request-123",
+  });
+});
+
 test("preserves client validation errors while handling database outages", () => {
   const error = Object.assign(new Error("Employee name is required"), {
     statusCode: 400,

@@ -50,7 +50,7 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         disabled={disabled || isLoading}
         className={clsx(
-          "inline-flex items-center justify-center gap-2 font-medium transition duration-200 ease-out",
+          "inline-flex items-center justify-center gap-2 font-medium transition duration-200 ease-out max-sm:min-h-11 max-sm:active:translate-y-px motion-reduce:transition-none",
           "focus:outline-none focus-visible:ring-2 focus-visible:ring-secondary-400 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas dark:focus-visible:ring-offset-night",
           "active:scale-[0.98] disabled:pointer-events-none disabled:cursor-not-allowed disabled:active:scale-100",
           variantClasses[variant],
