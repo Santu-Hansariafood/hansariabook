@@ -36,12 +36,26 @@ const startServer = async () => {
   validateEnvironment();
   validateDatabaseConfiguration();
   validateAuthConfiguration();
-  await initializeFaceVerification();
+  // Face models are large; if they fail to load, keep the API available and
+  // let face endpoints retry the engine on demand instead of blocking boot.
+  try {
+    await initializeFaceVerification();
+  } catch (error) {
+    console.error(
+      "Face verification models failed to load; face attendance will retry on demand:",
+      error,
+    );
+  }
   const { default: app } = await import("./app");
   server = await new Promise<Server>((resolve, reject) => {
     const instance = app.listen(PORT, "0.0.0.0", () => resolve(instance));
     instance.once("error", reject);
   });
+  // Keep connections just above typical proxy idle timeouts so the Node server
+  // closes idle sockets first instead of the proxy, avoiding sporadic 502s.
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
+  server.requestTimeout = 120_000;
   logServerStarted();
   databaseRetryController = new AbortController();
   void connectDatabaseWithRetry(databaseRetryController.signal)
@@ -75,11 +89,16 @@ const handleFatalProcessError = (source: string, error: unknown) => {
     `Fatal ${source}; shutting down so the process manager can restart the API:`,
     error,
   );
-  process.exitCode = 1;
-  void shutdown(source).catch((shutdownError) => {
-    console.error("Graceful shutdown failed after a fatal process error:", shutdownError);
-    process.exit(1);
-  });
+  void shutdown(source)
+    .catch((shutdownError) => {
+      console.error(
+        "Graceful shutdown failed after a fatal process error:",
+        shutdownError,
+      );
+    })
+    // Always exit so the process manager (PM2) reschedules a fresh worker
+    // instead of hanging on a process left in an unknown state.
+    .finally(() => process.exit(1));
 };
 
 process.on("SIGTERM", () => {
@@ -91,8 +110,14 @@ process.on("SIGINT", () => {
 process.on("uncaughtException", (error) => {
   handleFatalProcessError("uncaught exception", error);
 });
+// A stray rejected promise (from the Mongo driver, mailer, storage client, or a
+// background job) must not take the whole API down. Log it and keep serving;
+// request failures are still reported through the Express error handler.
 process.on("unhandledRejection", (reason) => {
-  handleFatalProcessError("unhandled rejection", reason);
+  console.error(
+    "Unhandled promise rejection (isolated; the API keeps running):",
+    reason,
+  );
 });
 
 void startServer().catch(async (error) => {

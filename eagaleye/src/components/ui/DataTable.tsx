@@ -36,6 +36,12 @@ const tableHeaderLabel = (header: ReactNode): string | null =>
     ? String(header)
     : null;
 
+/** Staggered entrance so long lists ease in instead of snapping into place. */
+const MAX_STAGGER_ITEMS = 12;
+const staggerDelay = (index: number) => ({
+  animationDelay: `${Math.min(index, MAX_STAGGER_ITEMS) * 35}ms`,
+});
+
 const DataTable = <T,>({
   columns,
   data,
@@ -97,10 +103,11 @@ const DataTable = <T,>({
                 </td>
               </tr>
             ) : (
-              data.map((row) => (
+              data.map((row, index) => (
                 <tr
                   key={rowKey(row)}
-                  className="transition-colors duration-150 hover:bg-primary-50/60 dark:hover:bg-night-raised/50"
+                  style={staggerDelay(index)}
+                  className="animate-fade-in-up transition-colors duration-150 hover:bg-primary-50/60 dark:hover:bg-night-raised/50"
                 >
                   {columns.map((column) => (
                     <td
@@ -133,10 +140,11 @@ const DataTable = <T,>({
             {emptyMessage}
           </li>
         ) : (
-          data.map((row) => (
+          data.map((row, index) => (
             <li
               key={rowKey(row)}
-              className="rounded-2xl border border-primary-100 bg-white/80 px-4 py-4 shadow-[0_10px_24px_-20px_rgba(15,23,42,0.65)] dark:border-night-line dark:bg-night-panel/85"
+              style={staggerDelay(index)}
+              className="animate-fade-in-up rounded-2xl border border-primary-100 bg-white/80 px-4 py-4 shadow-[0_10px_24px_-20px_rgba(15,23,42,0.65)] dark:border-night-line dark:bg-night-panel/85"
             >
               <dl className="grid gap-2.5">
                 {columns.map((column) => {
@@ -182,8 +190,12 @@ const DataTable = <T,>({
           ) : data.length === 0 ? (
             <li className="px-4 py-10 text-center">{emptyMessage}</li>
           ) : (
-            data.map((row) => (
-              <li key={rowKey(row)} className="px-4 py-3">
+            data.map((row, index) => (
+              <li
+                key={rowKey(row)}
+                style={staggerDelay(index)}
+                className="animate-fade-in-up px-4 py-3"
+              >
                 {renderTabletRow(row)}
               </li>
             ))

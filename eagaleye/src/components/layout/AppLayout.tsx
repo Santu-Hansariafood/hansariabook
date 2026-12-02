@@ -3,6 +3,7 @@ import { Link, Outlet } from "react-router-dom";
 import { LogOut, Menu } from "lucide-react";
 import Sidebar from "./Sidebar";
 import BottomNav from "./BottomNav";
+import PageTransition from "./PageTransition";
 import ProfileAvatar from "./ProfileAvatar";
 import Toast from "../Toast";
 import BrandMark from "../BrandMark";
@@ -204,9 +205,14 @@ const AppLayout = () => {
               : "relative flex-1 px-4 pb-28 pt-5 sm:px-6 sm:pt-6 lg:px-8 lg:pb-10"
           }
         >
-          <Suspense key={user?.tenantId ?? "platform"} fallback={<Loading />}>
-            <Outlet />
-          </Suspense>
+          <PageTransition>
+            <Suspense
+              key={user?.tenantId ?? "platform"}
+              fallback={<Loading />}
+            >
+              <Outlet />
+            </Suspense>
+          </PageTransition>
         </main>
       </div>
       {!isEmployee && <BottomNav />}

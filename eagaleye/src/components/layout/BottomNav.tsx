@@ -1,4 +1,5 @@
 import { NavLink } from "react-router-dom";
+import { motion } from "framer-motion";
 import {
   CalendarDays,
   ClipboardCheck,
@@ -72,14 +73,31 @@ const BottomNav = () => {
             >
               {({ isActive }) => (
                 <>
-                  <span
-                    className={`flex h-7 w-11 items-center justify-center rounded-full transition-colors duration-200 max-sm:h-9 max-sm:w-9 max-sm:rounded-2xl ${
-                      isActive
-                        ? "bg-secondary-600 text-white shadow-glow max-sm:shadow-lg max-sm:shadow-secondary-950/30"
-                        : "group-hover:bg-white/10"
-                    }`}
-                  >
-                    <item.icon className="h-5 w-5" aria-hidden="true" />
+                  <span className="relative flex h-7 w-11 items-center justify-center rounded-full max-sm:h-9 max-sm:w-9 max-sm:rounded-2xl">
+                    {isActive ? (
+                      <motion.span
+                        layoutId="bottom-nav-active"
+                        className="absolute inset-0 rounded-full bg-secondary-600 shadow-glow max-sm:rounded-2xl max-sm:shadow-lg max-sm:shadow-secondary-950/30"
+                        transition={{
+                          type: "spring",
+                          stiffness: 480,
+                          damping: 38,
+                        }}
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <span
+                        className="absolute inset-0 rounded-full transition-colors duration-200 group-hover:bg-white/10 max-sm:rounded-2xl"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <motion.span
+                      className={`relative ${isActive ? "text-white" : ""}`}
+                      animate={{ scale: isActive ? 1.08 : 1 }}
+                      transition={{ type: "spring", stiffness: 500, damping: 30 }}
+                    >
+                      <item.icon className="h-5 w-5" aria-hidden="true" />
+                    </motion.span>
                   </span>
                   <span className="max-sm:sr-only">{item.title}</span>
                 </>
