@@ -36,7 +36,9 @@ const RouteMetadata = () => {
       : pathname === "/login"
         ? "Sign in to access your Hansaria Book employee attendance and workforce management workspace."
         : "This Hansaria Book page is part of the private workforce management application.";
-    const robots = isHome ? "index, follow" : "noindex, nofollow";
+    const robots = isHome
+      ? "index, follow, max-image-preview:large"
+      : "noindex, nofollow";
     const canonicalUrl = new URL(pathname, siteOrigin).toString();
 
     document.title = title;

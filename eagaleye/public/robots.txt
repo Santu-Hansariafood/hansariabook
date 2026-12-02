@@ -1,5 +1,17 @@
 User-agent: *
+Allow: /
 Disallow: /api/
 Disallow: /media/
+Disallow: /uploads/
+Disallow: /login
+Disallow: /admin
+Disallow: /dashboard
+Disallow: /attendance
+Disallow: /overtime
+Disallow: /leave/
+Disallow: /payslips
+Disallow: /support
+Disallow: /super-admin
+Disallow: /assets$
 
 Sitemap: https://hansariabook.in/sitemap.xml
