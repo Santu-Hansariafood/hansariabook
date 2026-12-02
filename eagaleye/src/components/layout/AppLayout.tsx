@@ -134,7 +134,7 @@ const AppLayout = () => {
               aria-label="Go to your dashboard"
               className="rounded-xl animate-fade-in-up transition-opacity duration-200 hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-secondary-400 motion-reduce:animate-none"
             >
-              <BrandMark tone="light" className="gap-2" />
+              <BrandMark tone="light" compact />
             </Link>
           ) : (
             <>
@@ -146,9 +146,12 @@ const AppLayout = () => {
               >
                 <Menu className="h-6 w-6" />
               </button>
-              <p className="hidden font-heading text-xl font-semibold text-primary-900 dark:text-ink lg:block">
-                Hansaria Book
-              </p>
+              <span
+                aria-label="Hansaria Book"
+                className="hidden rounded-xl lg:inline-flex"
+              >
+                <BrandMark tone="light" compact />
+              </span>
             </>
           )}
           <div className="flex flex-1 items-center justify-end gap-3">

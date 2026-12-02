@@ -139,7 +139,7 @@ const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
         }`}
       >
         <div className="flex h-20 items-center justify-between border-b border-white/10 px-5">
-          <BrandMark />
+          <BrandMark compact />
           <button
             onClick={onClose}
             aria-label="Close menu"
