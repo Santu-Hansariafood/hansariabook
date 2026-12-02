@@ -55,8 +55,8 @@ module.exports = {
         },
       },
       fontFamily: {
-        heading: ['"Cormorant Garamond"', "Georgia", "serif"],
-        body: ['"Outfit"', "ui-sans-serif", "system-ui", "sans-serif"],
+        heading: ['"Google Sans"', "ui-sans-serif", "system-ui", "sans-serif"],
+        body: ['"Google Sans"', "ui-sans-serif", "system-ui", "sans-serif"],
       },
       boxShadow: {
         soft: "0 26px 64px -34px rgba(15, 16, 20, 0.34)",

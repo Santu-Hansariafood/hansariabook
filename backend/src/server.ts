@@ -67,11 +67,32 @@ const shutdown = async (signal: string) => {
   await mongoose.disconnect();
 };
 
+let fatalShutdownStarted = false;
+const handleFatalProcessError = (source: string, error: unknown) => {
+  if (fatalShutdownStarted) return;
+  fatalShutdownStarted = true;
+  console.error(
+    `Fatal ${source}; shutting down so the process manager can restart the API:`,
+    error,
+  );
+  process.exitCode = 1;
+  void shutdown(source).catch((shutdownError) => {
+    console.error("Graceful shutdown failed after a fatal process error:", shutdownError);
+    process.exit(1);
+  });
+};
+
 process.on("SIGTERM", () => {
   void shutdown("SIGTERM");
 });
 process.on("SIGINT", () => {
   void shutdown("SIGINT");
+});
+process.on("uncaughtException", (error) => {
+  handleFatalProcessError("uncaught exception", error);
+});
+process.on("unhandledRejection", (reason) => {
+  handleFatalProcessError("unhandled rejection", reason);
 });
 
 void startServer().catch(async (error) => {
