@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, CalendarDays } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
-import AttendancePhotoLink from "../../components/attendance/AttendancePhotoLink";
+import AttendanceTimeWithPhoto from "../../components/attendance/AttendanceTimeWithPhoto";
 import Spinner from "../../components/ui/Spinner";
 import { attendanceService } from "../../services/attendanceService";
 import { extractErrorMessage } from "../../utils/errorHandler";
@@ -79,7 +79,7 @@ const AttendancePage = () => {
               Your recent attendance
             </h2>
             <p className="mt-1 text-sm text-primary-500 dark:text-ink-muted">
-              View your attendance records and face verification photos.
+              Select a punch time to view its face verification photo.
             </p>
           </div>
           {historyError && (
@@ -107,33 +107,40 @@ const AttendancePage = () => {
                     <p className="font-medium text-primary-900 dark:text-ink">
                       {new Date(record.date).toLocaleDateString()}
                     </p>
-                    <p className="mt-1 text-sm text-primary-500 dark:text-ink-muted">
-                      In{" "}
-                      {record.punchInTime
-                        ? new Date(record.punchInTime).toLocaleTimeString([], {
-                            hour: "numeric",
-                            minute: "2-digit",
-                          })
-                        : "—"}{" "}
-                      · Out{" "}
-                      {record.punchOutTime
-                        ? new Date(record.punchOutTime).toLocaleTimeString([], {
-                            hour: "numeric",
-                            minute: "2-digit",
-                          })
-                        : "—"}{" "}
-                      · {record.status.replace("_", " ")}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap gap-3">
-                    <AttendancePhotoLink
-                      label="Punch-in photo"
-                      url={record.punchInFaceImageUrl}
-                    />
-                    <AttendancePhotoLink
-                      label="Punch-out photo"
-                      url={record.punchOutFaceImageUrl}
-                    />
+                    <div className="mt-1 flex flex-wrap items-center gap-x-1 text-sm text-primary-500 dark:text-ink-muted">
+                      <span>In</span>
+                      <AttendanceTimeWithPhoto
+                        time={
+                          record.punchInTime
+                            ? new Date(record.punchInTime).toLocaleTimeString(
+                                [],
+                                { hour: "numeric", minute: "2-digit" },
+                              )
+                            : "—"
+                        }
+                        imageUrl={record.punchInFaceImageUrl}
+                        imageLabel="Punch-in photo"
+                      />
+                      <span>· Out</span>
+                      <AttendanceTimeWithPhoto
+                        time={
+                          record.punchOutTime
+                            ? new Date(record.punchOutTime).toLocaleTimeString(
+                                [],
+                                { hour: "numeric", minute: "2-digit" },
+                              )
+                            : "—"
+                        }
+                        imageUrl={record.punchOutFaceImageUrl}
+                        imageLabel="Punch-out photo"
+                      />
+                      <span>· {record.status.replace("_", " ")}</span>
+                      {record.attendanceLocked && (
+                        <span className="font-medium text-amber-700 dark:text-amber-300">
+                          · Locked for payroll
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </li>
               ))}

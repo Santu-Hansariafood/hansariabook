@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import AttendanceRecord from "../models/AttendanceRecord";
 import Employee from "../models/Employee";
+import PayrollRun from "../models/PayrollRun";
 import * as attendanceService from "../services/attendanceService";
 import * as attendanceAdminService from "../services/attendanceAdminService";
 import {
@@ -22,9 +23,16 @@ import {
   assertEmployeeRecordAccess,
   employeeAssignmentFilter,
 } from "../utils/hrEmployeeAccess";
-import { getIndiaBusinessDate } from "../utils/businessTime";
+import {
+  getIndiaBusinessDate,
+  getIndiaCalendarDateParts,
+} from "../utils/businessTime";
 import { isValidDateOnly } from "../utils/holidayValidation";
 import { requireEmployeeFacePunch } from "../utils/attendancePermissions";
+import {
+  assertAttendancePeriodIsEditable,
+  isAttendancePeriodLocked,
+} from "../services/attendanceLockService";
 
 const readLocation = (value) => {
   let location = value;
@@ -160,16 +168,45 @@ export const listAttendanceRecords = async (req, res) => {
     .limit(limit)
     .lean();
   const total = await AttendanceRecord.countDocuments(filter);
+  const recordPeriods = [
+    ...new Map(
+      items.map((record) => {
+        const { month, year } = getIndiaCalendarDateParts(
+          new Date(record.date),
+        );
+        return [`${year}-${month}`, { month, year }];
+      }),
+    ).values(),
+  ];
+  const payrollRuns = recordPeriods.length
+    ? await PayrollRun.find({
+        tenantId: req.user.tenantId,
+        isActive: true,
+        $or: recordPeriods,
+      })
+        .select("month year")
+        .lean()
+    : [];
+  const lockedPeriods = new Set(
+    payrollRuns.map((run) => `${run.year}-${run.month}`),
+  );
   const records = includeFaceImages
     ? await Promise.all(items.map(addAttendanceFaceImageUrls))
     : items;
+  const recordsWithLockStatus = records.map((record) => {
+    const { month, year } = getIndiaCalendarDateParts(new Date(record.date));
+    return {
+      ...record,
+      attendanceLocked: lockedPeriods.has(`${year}-${month}`),
+    };
+  });
   res.set("Cache-Control", "private, no-store");
   res
     .status(200)
     .json({
       success: true,
       data: {
-        items: records,
+        items: recordsWithLockStatus,
         pagination: { page, limit, total, pages: Math.ceil(total / limit) },
       },
     });
@@ -203,8 +240,14 @@ export const getTodayAttendanceRecord = async (req, res) => {
       "date punchInTime punchOutTime status lateMinutes overtimeMinutes fineAmount locationTrackingConsentAt stationApprovalStatus",
     )
     .lean();
+  const attendanceLocked = await isAttendancePeriodLocked(
+    req.user.tenantId,
+    getIndiaBusinessDate(),
+  );
   res.set("Cache-Control", "private, no-store");
-  res.status(200).json({ success: true, data: record });
+  res
+    .status(200)
+    .json({ success: true, data: record, attendanceLocked });
 };
 
 export const getAttendanceRecord = async (req, res) => {
@@ -337,6 +380,11 @@ export const reviewAttendanceSelfie = async (req, res) => {
   if (!record) {
     throw { statusCode: 404, message: "Attendance record not found" };
   }
+  await assertAttendancePeriodIsEditable(
+    req.user.tenantId,
+    record.date,
+    "Selfie reviews",
+  );
   if (record[reviewField] !== "PENDING") {
     throw {
       statusCode: 409,
@@ -782,6 +830,11 @@ export const recordAttendanceLocation = async (req, res) => {
       message: "Location tracking is not enabled for this employee",
     };
   }
+  await assertAttendancePeriodIsEditable(
+    req.user.tenantId,
+    getIndiaBusinessDate(),
+    "Location updates",
+  );
   const record = await AttendanceRecord.findOne({
     tenantId: req.user.tenantId,
     employeeId: employee._id,

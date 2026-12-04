@@ -254,16 +254,23 @@ const EmployeeDashboard = () => {
         setSalary(salaryData);
         setPayslips(payslipData.items);
         setLeaveRequests(requestData);
-        setAttendance(attendanceData);
-        attendanceSnapshotRef.current = attendanceData
-          ? [
-              attendanceData._id,
-              attendanceData.punchInTime,
-              attendanceData.punchOutTime,
-              attendanceData.status,
-              attendanceData.locationTrackingConsentAt,
-            ].join("|")
+        const attendanceRecord = attendanceData.record
+          ? {
+              ...attendanceData.record,
+              attendanceLocked: attendanceData.attendanceLocked,
+            }
           : null;
+        setAttendance(attendanceRecord);
+        attendanceSnapshotRef.current = attendanceRecord
+          ? [
+              attendanceRecord._id,
+              attendanceRecord.punchInTime,
+              attendanceRecord.punchOutTime,
+              attendanceRecord.status,
+              attendanceRecord.locationTrackingConsentAt,
+              attendanceRecord.attendanceLocked,
+            ].join("|")
+          : `locked:${attendanceData.attendanceLocked}`;
         setRecentScans(scanData.items);
         setHolidaySummary(holidayData);
         setUpcomingBirthdays(birthdayData.items);
@@ -291,7 +298,13 @@ const EmployeeDashboard = () => {
     }
     attendanceRefreshInProgress.current = true;
     try {
-      const currentRecord = await attendanceService.getTodayRecord(employeeId);
+      const attendance = await attendanceService.getTodayRecord(employeeId);
+      const currentRecord = attendance.record
+        ? {
+            ...attendance.record,
+            attendanceLocked: attendance.attendanceLocked,
+          }
+        : null;
       const signature = currentRecord
         ? [
             currentRecord._id,
@@ -299,8 +312,9 @@ const EmployeeDashboard = () => {
             currentRecord.punchOutTime,
             currentRecord.status,
             currentRecord.locationTrackingConsentAt,
+            currentRecord.attendanceLocked,
           ].join("|")
-        : null;
+        : `locked:${attendance.attendanceLocked}`;
       if (signature !== attendanceSnapshotRef.current) {
         attendanceSnapshotRef.current = signature;
         setAttendance(currentRecord);

@@ -35,8 +35,25 @@ export const getPayrollRun = async (req, res) => {
 };
 
 export const deletePayrollRun = async (req, res) => {
+  const existingRun = await PayrollRun.findOne({
+    _id: req.params.id,
+    tenantId: req.user.tenantId,
+  });
+  if (!existingRun) {
+    throw { statusCode: 404, message: "Payroll run not found" };
+  }
+  if (["APPROVED", "LOCKED", "PAID"].includes(existingRun.status)) {
+    throw {
+      statusCode: 409,
+      message: "Approved or finalized payroll runs cannot be deleted",
+    };
+  }
   const run = await PayrollRun.findOneAndUpdate(
-    { _id: req.params.id, tenantId: req.user.tenantId },
+    {
+      _id: req.params.id,
+      tenantId: req.user.tenantId,
+      status: { $in: ["DRAFT", "PROCESSING"] },
+    },
     { $set: { isActive: false } },
     { new: true, runValidators: true },
   );

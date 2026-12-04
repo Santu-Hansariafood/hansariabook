@@ -5,6 +5,7 @@ import type {
   AttendanceSummary,
   GeoLocation,
   PaginatedResult,
+  TodayAttendanceData,
 } from "../types";
 
 export interface AttendanceTimeUpdate {
@@ -61,9 +62,18 @@ export const attendanceService = {
       },
     };
   },
-  getTodayRecord: async (employeeId?: string): Promise<AttendanceRecord | null> =>
-    (await api.get("/api/attendance/today", { params: { employeeId } })).data
-      .data as AttendanceRecord | null,
+  getTodayRecord: async (employeeId?: string): Promise<TodayAttendanceData> => {
+    const response = (
+      await api.get("/api/attendance/today", { params: { employeeId } })
+    ).data;
+    if (typeof response?.attendanceLocked !== "boolean") {
+      throw new Error("The attendance lock status response was invalid.");
+    }
+    return {
+      record: (response.data ?? null) as AttendanceRecord | null,
+      attendanceLocked: response.attendanceLocked,
+    };
+  },
   update: async (
     id: string,
     data: AttendanceTimeUpdate,

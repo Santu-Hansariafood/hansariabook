@@ -27,6 +27,7 @@ const getAttendanceSignature = (record: AttendanceRecord | null) =>
         record.punchOutTime,
         record.status,
         record.locationTrackingConsentAt,
+        record.attendanceLocked,
       ].join("|")
     : null;
 
@@ -70,6 +71,7 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
   const attendanceSignatureRef = useRef<string | null>(null);
   const attendanceRefreshInProgressRef = useRef(false);
   const [record, setRecord] = useState<AttendanceRecord | null>(null);
+  const [isAttendanceLocked, setIsAttendanceLocked] = useState(false);
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isOpeningCamera, setIsOpeningCamera] = useState(false);
@@ -101,8 +103,10 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
     }
     attendanceRefreshInProgressRef.current = true;
     try {
-      const currentRecord = await attendanceService.getTodayRecord(employeeId);
+      const attendance = await attendanceService.getTodayRecord(employeeId);
+      const currentRecord = attendance.record;
       if (punchInProgressRef.current) return;
+      setIsAttendanceLocked(attendance.attendanceLocked);
       const signature = getAttendanceSignature(currentRecord);
       const hasChanged = signature !== attendanceSignatureRef.current;
       attendanceSignatureRef.current = signature;
@@ -137,7 +141,9 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
         ]);
       if (!isCurrent) return;
       if (attendanceResult.status === "fulfilled") {
-        const currentRecord = attendanceResult.value;
+        const { record: currentRecord, attendanceLocked } =
+          attendanceResult.value;
+        setIsAttendanceLocked(attendanceLocked);
         attendanceSignatureRef.current =
           getAttendanceSignature(currentRecord);
         setRecord(currentRecord);
@@ -170,8 +176,18 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
     [],
   );
 
+  useEffect(() => {
+    if (isAttendanceLocked) stopCamera();
+  }, [isAttendanceLocked, stopCamera]);
+
   const performManualPunch = async () => {
-    if (punchInProgressRef.current || record?.punchOutTime) return;
+    if (
+      punchInProgressRef.current ||
+      record?.punchOutTime ||
+      isAttendanceLocked
+    ) {
+      return;
+    }
     punchInProgressRef.current = true;
     setIsPunching(true);
     setError("");
@@ -203,6 +219,7 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
       attendanceSignatureRef.current =
         getAttendanceSignature(nextRecord);
       setRecord(nextRecord);
+      setIsAttendanceLocked(false);
       setLocationConsent(Boolean(nextRecord.locationTrackingConsentAt));
       window.dispatchEvent(new Event("attendance:record-updated"));
       setScanMessage("Manual attendance recorded.");
@@ -219,7 +236,7 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
   };
 
   const startCamera = async () => {
-    if (cameraStartInProgressRef.current) return;
+    if (cameraStartInProgressRef.current || isAttendanceLocked) return;
     cameraStartInProgressRef.current = true;
     setIsOpeningCamera(true);
     try {
@@ -435,6 +452,15 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
             This station entry is approved.
           </p>
         )}
+        {isAttendanceLocked && (
+          <p
+            className="rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+            role="status"
+          >
+            Attendance is locked for payroll this month. Punch changes are
+            unavailable.
+          </p>
+        )}
 
         {allowFace && !isPunchedOut && (
           <label className="flex items-start gap-3 rounded-xl border border-primary-100 bg-white/70 p-3 text-sm leading-5 text-primary-600 dark:border-night-line dark:bg-night-panel/80 dark:text-ink-muted">
@@ -443,7 +469,7 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
               type="checkbox"
               checked={selfieConsent}
               onChange={(event) => setSelfieConsent(event.target.checked)}
-              disabled={Boolean(cameraStream)}
+              disabled={Boolean(cameraStream) || isAttendanceLocked}
             />
             <span>
               I consent to capturing and uploading one selfie for attendance.
@@ -463,6 +489,7 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
                   isLoading ||
                   isOpeningCamera ||
                   isPunching ||
+                  isAttendanceLocked ||
                   !attendanceMode ||
                   !selfieConsent
                 }
@@ -479,7 +506,7 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
                 className="min-h-12 w-full"
                 onClick={() => void performManualPunch()}
                 isLoading={isPunching}
-                disabled={isLoading || isPunching}
+                disabled={isLoading || isPunching || isAttendanceLocked}
               >
                 {isPunchedIn ? "Punch out manually" : "Punch in manually"}
               </Button>
@@ -498,7 +525,11 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
                 onChange={(event) =>
                   void handleLocationConsentChange(event.target.checked)
                 }
-                disabled={Boolean(cameraStream) || isUpdatingLocationConsent}
+                disabled={
+                  Boolean(cameraStream) ||
+                  isUpdatingLocationConsent ||
+                  isAttendanceLocked
+                }
               />
               <span>
                 I consent to GPS collection with punch-in and punch-out, and

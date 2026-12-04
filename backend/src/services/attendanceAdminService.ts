@@ -1,18 +1,15 @@
 import AttendanceRecord from "../models/AttendanceRecord";
 import Employee from "../models/Employee";
 import LeaveRequest from "../models/LeaveRequest";
-import PayrollRun from "../models/PayrollRun";
 import Shift from "../models/Shift";
-import {
-  getIndiaBusinessDate,
-  getIndiaCalendarDateParts,
-} from "../utils/businessTime";
+import { getIndiaBusinessDate } from "../utils/businessTime";
 import {
   buildAttendanceEditFields,
   buildStationAttendanceFields,
   buildMonthlyAttendanceRows,
 } from "./attendanceAdminRules";
 import { isValidDateOnly } from "../utils/holidayValidation";
+import { assertAttendancePeriodIsEditable } from "./attendanceLockService";
 
 export const updateAttendanceRecord = async (
   tenantId,
@@ -30,20 +27,7 @@ export const updateAttendanceRecord = async (
     throw { statusCode: 404, message: "Attendance record not found" };
   }
 
-  const { month, year } = getIndiaCalendarDateParts(record.date);
-  const payrollIsProcessingOrFinalized = await PayrollRun.exists({
-    tenantId,
-    month,
-    year,
-    isActive: true,
-  });
-  if (payrollIsProcessingOrFinalized) {
-    throw {
-      statusCode: 409,
-      message:
-        "Attendance cannot be changed while a payroll run exists for this month",
-    };
-  }
+  await assertAttendancePeriodIsEditable(tenantId, record.date);
 
   const employee = await Employee.findOne({
     _id: record.employeeId,
@@ -103,20 +87,11 @@ export const saveStationAttendanceEntry = async (
   updatedBy,
 ) => {
   const { date } = readStationDateRange(dateValue);
-  const { month, year } = getIndiaCalendarDateParts(date);
-  const payrollIsProcessingOrFinalized = await PayrollRun.exists({
+  await assertAttendancePeriodIsEditable(
     tenantId,
-    month,
-    year,
-    isActive: true,
-  });
-  if (payrollIsProcessingOrFinalized) {
-    throw {
-      statusCode: 409,
-      message:
-        "Station attendance cannot be changed while a payroll run exists for this month",
-    };
-  }
+    date,
+    "Station attendance",
+  );
   const employee = await Employee.findOne({
     _id: employeeId,
     tenantId,
@@ -197,6 +172,11 @@ export const approveStationAttendance = async (
   if (!record) {
     throw { statusCode: 404, message: "Attendance record not found" };
   }
+  await assertAttendancePeriodIsEditable(
+    tenantId,
+    record.date,
+    "Station attendance",
+  );
   if (
     record.stationApprovalStatus !== "PENDING" ||
     (record.punchInSource !== "manual" && record.punchOutSource !== "manual")
@@ -220,6 +200,11 @@ export const approveStationAttendanceForDate = async (
   employeeIds?: string[],
 ) => {
   const { date, nextDate } = readStationDateRange(dateValue, true);
+  await assertAttendancePeriodIsEditable(
+    tenantId,
+    date,
+    "Station attendance",
+  );
   const result = await AttendanceRecord.updateMany(
     {
       tenantId,

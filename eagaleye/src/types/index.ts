@@ -157,6 +157,7 @@ export interface AttendanceRecord {
   punchOutSource?: "mobile" | "office" | "manual" | "face" | "selfie";
   punchInFaceImageUrl?: string;
   punchOutFaceImageUrl?: string;
+  attendanceLocked?: boolean;
   punchInSelfieReviewStatus?: "NOT_REQUIRED" | "PENDING" | "REVIEWED";
   punchOutSelfieReviewStatus?: "NOT_REQUIRED" | "PENDING" | "REVIEWED";
   stationApprovalStatus?: "NOT_REQUIRED" | "PENDING" | "APPROVED";
@@ -180,6 +181,11 @@ export interface AttendanceRecord {
     | "WEEK_OFF"
     | "HOLIDAY";
   isActive: boolean;
+}
+
+export interface TodayAttendanceData {
+  record: AttendanceRecord | null;
+  attendanceLocked: boolean;
 }
 
 export interface OvertimeTimesheetEntry {

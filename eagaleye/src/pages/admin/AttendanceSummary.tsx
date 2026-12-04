@@ -21,7 +21,7 @@ import {
 import Button from "../../components/ui/Button";
 import { InputField, SelectField } from "../../components/ui/Field";
 import Spinner from "../../components/ui/Spinner";
-import AttendancePhotoLink from "../../components/attendance/AttendancePhotoLink";
+import AttendanceTimeWithPhoto from "../../components/attendance/AttendanceTimeWithPhoto";
 import { useToast } from "../../context/ToastContext";
 import { useVisibleInterval } from "../../hooks/useVisibleInterval";
 import {
@@ -423,36 +423,35 @@ const AttendanceSummary = () => {
     }
   };
 
-  const renderSelfieEvidence = (
+  const renderSelfieReview = (
     record: AttendanceRecord,
     punchSide: "punchIn" | "punchOut",
-    url?: string,
+    hasImage: boolean,
   ) => {
     const reviewStatus =
       punchSide === "punchIn"
         ? record.punchInSelfieReviewStatus
         : record.punchOutSelfieReviewStatus;
-    const label =
-      punchSide === "punchIn" ? "Punch-in photo" : "Punch-out photo";
     const reviewKey = `${record._id}:${punchSide}`;
-    if (!url && reviewStatus !== "PENDING" && reviewStatus !== "REVIEWED") {
+    if (reviewStatus !== "PENDING" && reviewStatus !== "REVIEWED") {
       return null;
     }
     return (
       <div key={punchSide} className="flex flex-col items-start gap-1">
-        <AttendancePhotoLink label={label} url={url} />
         {reviewStatus === "PENDING" && (
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-medium text-amber-700 dark:text-amber-300">
               Pending review
             </span>
-            {url && (
+            {hasImage && (
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 isLoading={reviewingSelfie === reviewKey}
-                disabled={Boolean(reviewingSelfie)}
+                disabled={
+                  Boolean(reviewingSelfie) || record.attendanceLocked
+                }
                 onClick={() =>
                   void markSelfieReviewed(record._id, punchSide)
                 }
@@ -636,7 +635,6 @@ const AttendanceSummary = () => {
                     <th className="px-5 py-3 font-medium">Punch out</th>
                     <th className="px-5 py-3 font-medium">Fine</th>
                     <th className="px-5 py-3 font-medium">Overtime</th>
-                    <th className="px-5 py-3 font-medium">Photos</th>
                     <th className="px-5 py-3 font-medium">Device</th>
                     <th className="px-5 py-3 font-medium">Status</th>
                     <th className="px-5 py-3 font-medium">Actions</th>
@@ -656,37 +654,38 @@ const AttendanceSummary = () => {
                           </p>
                         </td>
                         <td className="px-5 py-4 tabular-nums text-primary-700 dark:text-ink-soft">
-                          {punchIn}
+                          <div className="flex flex-col items-start">
+                            <AttendanceTimeWithPhoto
+                              time={punchIn}
+                              imageUrl={record.punchInFaceImageUrl}
+                              imageLabel="Punch-in photo"
+                            />
+                            {renderSelfieReview(
+                              record,
+                              "punchIn",
+                              Boolean(record.punchInFaceImageUrl),
+                            )}
+                          </div>
                         </td>
                         <td className="px-5 py-4 tabular-nums text-primary-700 dark:text-ink-soft">
-                          {punchOut}
+                          <div className="flex flex-col items-start">
+                            <AttendanceTimeWithPhoto
+                              time={punchOut}
+                              imageUrl={record.punchOutFaceImageUrl}
+                              imageLabel="Punch-out photo"
+                            />
+                            {renderSelfieReview(
+                              record,
+                              "punchOut",
+                              Boolean(record.punchOutFaceImageUrl),
+                            )}
+                          </div>
                         </td>
                         <td className="whitespace-nowrap px-5 py-4 tabular-nums text-primary-700 dark:text-ink-soft">
                           {formatCurrency(record.fineAmount ?? 0)}
                         </td>
                         <td className="whitespace-nowrap px-5 py-4 tabular-nums text-primary-700 dark:text-ink-soft">
                           {formatDuration(record.overtimeMinutes ?? 0)}
-                        </td>
-                        <td className="px-5 py-4">
-                          <div className="flex flex-col gap-2">
-                            {renderSelfieEvidence(
-                              record,
-                              "punchIn",
-                              record.punchInFaceImageUrl,
-                            )}
-                            {renderSelfieEvidence(
-                              record,
-                              "punchOut",
-                              record.punchOutFaceImageUrl,
-                            )}
-                            {!record.punchInFaceImageUrl &&
-                              !record.punchOutFaceImageUrl &&
-                              record.punchInSelfieReviewStatus !== "PENDING" &&
-                              record.punchInSelfieReviewStatus !== "REVIEWED" &&
-                              record.punchOutSelfieReviewStatus !== "PENDING" &&
-                              record.punchOutSelfieReviewStatus !== "REVIEWED" &&
-                              "—"}
-                          </div>
                         </td>
                         <td className="px-5 py-4">
                           <div className="flex flex-col items-start gap-2">
@@ -709,6 +708,11 @@ const AttendanceSummary = () => {
                           <span className="rounded-full bg-primary-100 px-2.5 py-1 text-xs font-medium text-primary-700 dark:bg-night-raised dark:text-ink-soft">
                             {record.status.replace("_", " ")}
                           </span>
+                          {record.attendanceLocked && (
+                            <span className="mt-1 block text-xs font-medium text-amber-700 dark:text-amber-300">
+                              Attendance locked
+                            </span>
+                          )}
                         </td>
                         <td className="px-5 py-4">
                           <div className="flex flex-col items-start gap-2">
@@ -717,7 +721,10 @@ const AttendanceSummary = () => {
                                 type="button"
                                 size="sm"
                                 isLoading={approvingStationRecord === record._id}
-                                disabled={Boolean(approvingStationRecord)}
+                                disabled={
+                                  Boolean(approvingStationRecord) ||
+                                  record.attendanceLocked
+                                }
                                 onClick={() =>
                                   void approveStationEntry(record._id)
                                 }
@@ -733,6 +740,7 @@ const AttendanceSummary = () => {
                               type="button"
                               variant="outline"
                               size="sm"
+                              disabled={record.attendanceLocked}
                               onClick={() => startEditing(record)}
                             >
                               <Pencil
@@ -769,21 +777,44 @@ const AttendanceSummary = () => {
                         {record.status.replace("_", " ")}
                       </span>
                     </div>
+                    {record.attendanceLocked && (
+                      <p className="mt-2 text-xs font-medium text-amber-700 dark:text-amber-300">
+                        Attendance locked for payroll
+                      </p>
+                    )}
                     <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
                       <div>
                         <dt className="text-xs text-primary-500 dark:text-ink-muted">
                           Punch in
                         </dt>
-                        <dd className="mt-0.5 tabular-nums text-primary-800 dark:text-ink-soft">
-                          {punchIn}
+                        <dd className="mt-0.5 flex flex-col items-start tabular-nums text-primary-800 dark:text-ink-soft">
+                          <AttendanceTimeWithPhoto
+                            time={punchIn}
+                            imageUrl={record.punchInFaceImageUrl}
+                            imageLabel="Punch-in photo"
+                          />
+                          {renderSelfieReview(
+                            record,
+                            "punchIn",
+                            Boolean(record.punchInFaceImageUrl),
+                          )}
                         </dd>
                       </div>
                       <div>
                         <dt className="text-xs text-primary-500 dark:text-ink-muted">
                           Punch out
                         </dt>
-                        <dd className="mt-0.5 tabular-nums text-primary-800 dark:text-ink-soft">
-                          {punchOut}
+                        <dd className="mt-0.5 flex flex-col items-start tabular-nums text-primary-800 dark:text-ink-soft">
+                          <AttendanceTimeWithPhoto
+                            time={punchOut}
+                            imageUrl={record.punchOutFaceImageUrl}
+                            imageLabel="Punch-out photo"
+                          />
+                          {renderSelfieReview(
+                            record,
+                            "punchOut",
+                            Boolean(record.punchOutFaceImageUrl),
+                          )}
                         </dd>
                       </div>
                       <div>
@@ -822,30 +853,6 @@ const AttendanceSummary = () => {
                           )}
                         </dd>
                       </div>
-                      {(record.punchInFaceImageUrl ||
-                        record.punchOutFaceImageUrl ||
-                        record.punchInSelfieReviewStatus === "PENDING" ||
-                        record.punchOutSelfieReviewStatus === "PENDING" ||
-                        record.punchInSelfieReviewStatus === "REVIEWED" ||
-                        record.punchOutSelfieReviewStatus === "REVIEWED") && (
-                        <div className="col-span-2">
-                          <dt className="text-xs text-primary-500 dark:text-ink-muted">
-                            Attendance photos
-                          </dt>
-                          <dd className="mt-2 flex flex-wrap gap-3">
-                            {renderSelfieEvidence(
-                              record,
-                              "punchIn",
-                              record.punchInFaceImageUrl,
-                            )}
-                            {renderSelfieEvidence(
-                              record,
-                              "punchOut",
-                              record.punchOutFaceImageUrl,
-                            )}
-                          </dd>
-                        </div>
-                      )}
                     </dl>
                     <div className="mt-4 flex flex-wrap gap-2">
                       {record.stationApprovalStatus === "PENDING" && (
@@ -853,7 +860,10 @@ const AttendanceSummary = () => {
                           type="button"
                           size="sm"
                           isLoading={approvingStationRecord === record._id}
-                          disabled={Boolean(approvingStationRecord)}
+                          disabled={
+                            Boolean(approvingStationRecord) ||
+                            record.attendanceLocked
+                          }
                           onClick={() => void approveStationEntry(record._id)}
                         >
                           <CheckCircle2
@@ -867,6 +877,7 @@ const AttendanceSummary = () => {
                         type="button"
                         variant="outline"
                         size="sm"
+                        disabled={record.attendanceLocked}
                         onClick={() => startEditing(record)}
                       >
                         <Pencil className="h-3.5 w-3.5" aria-hidden="true" />

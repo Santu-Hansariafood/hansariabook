@@ -153,8 +153,8 @@ the list.
 
 1. Open **Attendance** and choose the attendance date. Use the employee filter
    to narrow the results.
-2. Review punch-in and punch-out times, attendance status, recording method,
-   and any available punch selfies.
+2. Review punch-in and punch-out times, attendance status, and recording
+   method. Select a punch time to view its photo when one is available.
 3. Review selfie evidence and its review status. Attendance records can be
    edited by authorized users.
 4. Download the Excel register by selecting an export month and choosing
@@ -207,11 +207,12 @@ Payroll register upload and HR account registration are administrator-only.
   month and year, upload the completed workbook, and review validation results.
   Uploading stores and validates the data; it does not by itself release
   payslips. Review and approve the payroll batch before payslips become
-  available to employees. Check attendance and employee details before locking
-  or approving payroll; payroll-locked months restrict past station attendance
-  changes. Payslips show gross salary, employee PF and other deductions,
-  employer PF separately, and the final in-hand salary. Employer PF is not
-  subtracted from the employee's in-hand amount.
+  available to employees. Check attendance and employee details before
+  generating payroll. Once a payroll run is created, attendance for that month
+  is locked from punch, station, review, and edit changes. Payslips show gross
+  salary, employee PF and other deductions, employer PF separately, and the
+  final in-hand salary. Employer PF is not subtracted from the employee's
+  in-hand amount.
 - **HR accounts:** Register HR staff using their name and work email, then
   select the employees that account can manage. Use **Manage employees** to
   change an existing HR account's assignment. HR access is limited to those

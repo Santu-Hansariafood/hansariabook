@@ -9,7 +9,7 @@ import { attendanceService } from "../../services/attendanceService";
 import { employeeService } from "../../services/employeeService";
 import { extractErrorMessage } from "../../utils/errorHandler";
 import PunchInOut from "../employee/PunchInOut";
-import type { Employee } from "../../types";
+import type { AttendanceRecord, Employee } from "../../types";
 
 const getIndiaDateValue = (date: Date) => {
   const parts = new Intl.DateTimeFormat("en-US", {
@@ -37,9 +37,8 @@ const AttendanceKiosk = () => {
   const [selectedEmployeeId, setSelectedEmployeeId] = useState("");
   const [search, setSearch] = useState("");
   const [date, setDate] = useState(() => getIndiaDateValue(new Date()));
-  const [existingRecord, setExistingRecord] = useState<
-    Awaited<ReturnType<typeof attendanceService.getTodayRecord>>
-  >(null);
+  const [existingRecord, setExistingRecord] =
+    useState<AttendanceRecord | null>(null);
   const [punchInTime, setPunchInTime] = useState("");
   const [punchOutTime, setPunchOutTime] = useState("");
   const [isLoading, setIsLoading] = useState(true);
