@@ -5,6 +5,7 @@ import {
   createEmployee,
   bulkImportEmployees,
   getEmployee,
+  getEmployeeEditDetails,
   getEmployeeProfilePhoto,
   uploadEmployeeProfilePhoto,
   getEmployeeFaceProfile,
@@ -114,6 +115,11 @@ router.post(
 );
 router.get("/:id/profile-photo", getEmployeeProfilePhoto);
 router.put("/:id/profile-photo", uploadProfilePhoto, uploadEmployeeProfilePhoto);
+router.get(
+  "/:id/edit-details",
+  authorize("admin", "hr"),
+  getEmployeeEditDetails,
+);
 router.get("/:id/face-profile", getEmployeeFaceProfile);
 router.post(
   "/:id/face-profile",

@@ -48,17 +48,23 @@ import {
   type EmployeeImportRow,
   type EmployeeInput,
   type EmployeeAdditionalEducationInput,
+  type EmployeeEditDetails,
   type EmployeeEducationInput,
   type EmployeeEducationQualification,
   type EmployeeHighestEducation,
   type EmployeeSalaryInput,
 } from "../../services/employeeService";
+import { salaryStructureService } from "../../services/salaryStructureService";
 import { extractErrorMessage } from "../../utils/errorHandler";
 import {
   downloadEmployeeTemplate,
   parseEmployeeWorkbook,
 } from "../../utils/employeeSpreadsheet";
-import type { Employee, EmployeeBankDetails } from "../../types";
+import type {
+  Employee,
+  EmployeeBankDetails,
+  SalaryStructure,
+} from "../../types";
 import {
   employeeFieldRegex,
   isValidAadhaar,
@@ -200,6 +206,21 @@ const createEmptyEducation = (): EmployeeEducationInput => ({
   additional: [],
 });
 
+type EmployeeEducationRecordData = NonNullable<
+  EmployeeEditDetails["education"]
+>["secondary"];
+
+const normalizeEducationRecord = (
+  record: EmployeeEducationRecordData,
+) => ({
+  ...createEmptyEducationRecord(),
+  ...record,
+  passingYear:
+    record?.passingYear === undefined || record.passingYear === null
+      ? ""
+      : String(record.passingYear),
+});
+
 const emptyForm: EmployeeFormValues = {
   name: "",
   mobile: "",
@@ -249,6 +270,30 @@ const emptySalaryForm: SalaryFormValues = {
   ptDeduction: "0",
 };
 
+const toSalaryForm = (
+  salary: SalaryStructure | null,
+): SalaryFormValues =>
+  salary
+    ? {
+        salaryType: "MONTHLY",
+        basicSalary: String(salary.basicSalary),
+        hra: String(salary.hra),
+        conveyance: String(salary.conveyance),
+        specialAllowance: String(salary.specialAllowance),
+        pfDeduction: String(salary.pfDeduction),
+        employerPfContribution: String(salary.employerPfContribution ?? 0),
+        esiDeduction: String(salary.esiDeduction),
+        ptDeduction: String(salary.ptDeduction),
+      }
+    : emptySalaryForm;
+
+const emptySensitiveValueStatus = {
+  hasAadhaar: false,
+  hasPan: false,
+  hasVoterId: false,
+  hasBankAccount: false,
+};
+
 const salaryFields: { key: SalaryAmountField; label: string }[] = [
   { key: "basicSalary", label: "Basic salary" },
   { key: "hra", label: "House rent allowance" },
@@ -290,7 +335,16 @@ const EmployeeList = () => {
   const [isCreatingLookup, setIsCreatingLookup] = useState(false);
   const [salaryForm, setSalaryForm] =
     useState<SalaryFormValues>(emptySalaryForm);
+  const [salaryStructureId, setSalaryStructureId] = useState<string | null>(
+    null,
+  );
+  const [sensitiveValueStatus, setSensitiveValueStatus] = useState(
+    emptySensitiveValueStatus,
+  );
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
+  const [loadingEditEmployeeId, setLoadingEditEmployeeId] = useState<
+    string | null
+  >(null);
   const [idCardEmployee, setIdCardEmployee] = useState<Employee | null>(null);
   const [signatureEmployee, setSignatureEmployee] = useState<Employee | null>(
     null,
@@ -345,6 +399,7 @@ const EmployeeList = () => {
   );
   const faceVideoRef = useRef<HTMLVideoElement>(null);
   const faceCameraStreamRef = useRef<MediaStream | null>(null);
+  const editingEmployeeIdRef = useRef<string | null>(null);
   const [faceCameraStream, setFaceCameraStream] = useState<MediaStream | null>(
     null,
   );
@@ -563,6 +618,7 @@ const EmployeeList = () => {
   };
 
   const closeEmployeeForm = () => {
+    editingEmployeeIdRef.current = null;
     stopFaceCamera();
     setIsFormOpen(false);
     setIfscDetails(null);
@@ -574,11 +630,14 @@ const EmployeeList = () => {
 
   const startCreate = () => {
     if (user?.role !== "admin" && user?.role !== "hr") return;
+    editingEmployeeIdRef.current = null;
     setEditingEmployee(null);
     setForm(emptyForm);
     setIfscDetails(null);
     setLookupDraft(null);
     setSalaryForm(emptySalaryForm);
+    setSalaryStructureId(null);
+    setSensitiveValueStatus(emptySensitiveValueStatus);
     setFacePhotoFile(null);
     setFaceProfileImageUrl(null);
     setFacePhotoConsent(false);
@@ -586,63 +645,113 @@ const EmployeeList = () => {
     setIsFormOpen(true);
   };
 
-  const startEdit = (employee: Employee) => {
-    setEditingEmployee(employee);
-    setIfscDetails(employee.bankDetails ?? null);
-    setLookupDraft(null);
-    setFacePhotoFile(null);
-    setFaceProfileImageUrl(null);
-    setFacePhotoConsent(false);
-    setHasFaceProfile(false);
-    employeeService
-      .getFaceProfile(employee._id)
-      .then((profile) => {
-        setHasFaceProfile(profile.hasFaceProfile);
-        setFaceProfileImageUrl(profile.profileImageUrl ?? null);
-      })
-      .catch((profileError) => setError(extractErrorMessage(profileError)));
-    setForm({
-      name: employee.name,
-      mobile: employee.mobile,
-      email: employee.email ?? "",
-      guardianName: employee.guardianName ?? "",
-      emergencyContactNumber: employee.emergencyContactNumber ?? "",
-      aadhaarNumber: "",
-      panNumber: "",
-      voterId: "",
-      bankAccountNumber: "",
-      ifscCode:
-        employee.ifscCode ?? employee.bankDetails?.ifscCode ?? "",
-      highestEducation: employee.highestEducation ?? "",
-      education: createEmptyEducation(),
-      dateOfBirth: employee.dateOfBirth?.slice(0, 10) ?? "",
-      gender: employee.gender ?? "",
-      bloodGroup: employee.bloodGroup ?? "",
-      address: employee.address ?? "",
-      village: employee.village ?? "",
-      postOffice: employee.postOffice ?? "",
-      pinCode: employee.pinCode ?? "",
-      district: employee.district ?? "",
-      state: employee.state ?? "",
-      country: employee.country ?? "India",
-      pfUan: employee.pfUan ?? "",
-      esicNumber: employee.esicNumber ?? "",
-      insuranceProvider: employee.insuranceProvider ?? "",
-      insurancePolicyNumber: employee.insurancePolicyNumber ?? "",
-      joiningDate: employee.joiningDate.slice(0, 10),
-      branchId: employee.branchId,
-      departmentId: employee.departmentId,
-      designationId: employee.designationId,
-      shiftId: employee.shiftId,
-      employmentType: employee.employmentType,
-      attendanceMode: employee.attendanceMode ?? "FACE_ONLY",
-      status: employee.status,
-    });
-    setIsFormOpen(true);
+  const startEdit = async (employee: Employee) => {
+    if (loadingEditEmployeeId) return;
+    editingEmployeeIdRef.current = employee._id;
+    setLoadingEditEmployeeId(employee._id);
+    setError("");
+    try {
+      const [details, salary] = await Promise.all([
+        employeeService.getEditDetails(employee._id),
+        salaryStructureService.getForEmployee(employee._id),
+      ]);
+      const currentEmployee = { ...employee, ...details };
+      setEditingEmployee(currentEmployee);
+      setIfscDetails(currentEmployee.bankDetails ?? null);
+      setLookupDraft(null);
+      setFacePhotoFile(null);
+      setFaceProfileImageUrl(null);
+      setFacePhotoConsent(false);
+      setHasFaceProfile(false);
+      setSalaryStructureId(salary?._id ?? null);
+      setSalaryForm(toSalaryForm(salary));
+      setSensitiveValueStatus({
+        hasAadhaar: details.hasAadhaar,
+        hasPan: details.hasPan,
+        hasVoterId: details.hasVoterId,
+        hasBankAccount: details.hasBankAccount,
+      });
+      setForm({
+        name: currentEmployee.name,
+        mobile: currentEmployee.mobile,
+        email: currentEmployee.email ?? "",
+        guardianName: currentEmployee.guardianName ?? "",
+        emergencyContactNumber: currentEmployee.emergencyContactNumber ?? "",
+        aadhaarNumber: "",
+        panNumber: "",
+        voterId: "",
+        bankAccountNumber: "",
+        ifscCode:
+          currentEmployee.ifscCode ??
+          currentEmployee.bankDetails?.ifscCode ??
+          "",
+        highestEducation: currentEmployee.highestEducation ?? "",
+        education: {
+          secondary: normalizeEducationRecord(details.education?.secondary),
+          higherSecondary: normalizeEducationRecord(
+            details.education?.higherSecondary,
+          ),
+          graduation: normalizeEducationRecord(details.education?.graduation),
+          masters: normalizeEducationRecord(details.education?.masters),
+          additional: (details.education?.additional ?? []).map((record) => ({
+            ...createEmptyAdditionalEducation(),
+            ...record,
+            passingYear:
+              record.passingYear === undefined ||
+              record.passingYear === null
+                ? ""
+                : String(record.passingYear),
+          })),
+        },
+        dateOfBirth: currentEmployee.dateOfBirth?.slice(0, 10) ?? "",
+        gender: currentEmployee.gender ?? "",
+        bloodGroup: currentEmployee.bloodGroup ?? "",
+        address: currentEmployee.address ?? "",
+        village: currentEmployee.village ?? "",
+        postOffice: currentEmployee.postOffice ?? "",
+        pinCode: currentEmployee.pinCode ?? "",
+        district: currentEmployee.district ?? "",
+        state: currentEmployee.state ?? "",
+        country: currentEmployee.country ?? "India",
+        pfUan: currentEmployee.pfUan ?? "",
+        esicNumber: currentEmployee.esicNumber ?? "",
+        insuranceProvider: currentEmployee.insuranceProvider ?? "",
+        insurancePolicyNumber: currentEmployee.insurancePolicyNumber ?? "",
+        joiningDate: currentEmployee.joiningDate.slice(0, 10),
+        branchId: currentEmployee.branchId,
+        departmentId: currentEmployee.departmentId,
+        designationId: currentEmployee.designationId,
+        shiftId: currentEmployee.shiftId,
+        employmentType: currentEmployee.employmentType,
+        attendanceMode: currentEmployee.attendanceMode ?? "FACE_ONLY",
+        status: currentEmployee.status,
+      });
+      setIsFormOpen(true);
+      employeeService
+        .getFaceProfile(employee._id)
+        .then((profile) => {
+          if (editingEmployeeIdRef.current !== employee._id) return;
+          setHasFaceProfile(profile.hasFaceProfile);
+          setFaceProfileImageUrl(profile.profileImageUrl ?? null);
+        })
+        .catch((profileError) => {
+          if (editingEmployeeIdRef.current === employee._id) {
+            setError(extractErrorMessage(profileError));
+          }
+        });
+    } catch (editError) {
+      setError(extractErrorMessage(editError));
+    } finally {
+      setLoadingEditEmployeeId(null);
+    }
   };
 
   const handleSave = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    const shouldAddAnother =
+      submitter instanceof HTMLButtonElement &&
+      submitter.value === "add-another";
     if (!isValidEmployeeName(form.name)) {
       setError("Enter a valid employee name.");
       return;
@@ -721,11 +830,34 @@ const EmployeeList = () => {
       salaryNumbers.pfDeduction +
       salaryNumbers.esiDeduction +
       salaryNumbers.ptDeduction;
-    if (!editingEmployee && salaryNumbers.basicSalary <= 0) {
+    if (
+      salaryFields.some(
+        ({ key }) =>
+          !Number.isFinite(salaryNumbers[key]) || salaryNumbers[key] < 0,
+      )
+    ) {
+      setError("Salary amounts must be valid non-negative numbers.");
+      return;
+    }
+    const hasSalaryValues = salaryFields.some(
+      ({ key }) => salaryNumbers[key] !== 0,
+    );
+    const shouldSaveSalary =
+      !editingEmployee || salaryStructureId !== null || hasSalaryValues;
+    if (
+      editingEmployee &&
+      !salaryStructureId &&
+      shouldSaveSalary &&
+      form.status !== "ACTIVE"
+    ) {
+      setError("A salary structure can only be added for an active employee.");
+      return;
+    }
+    if (shouldSaveSalary && salaryNumbers.basicSalary <= 0) {
       setError("Basic salary must be greater than zero.");
       return;
     }
-    if (!editingEmployee && totalDeductions > grossSalary) {
+    if (shouldSaveSalary && totalDeductions > grossSalary) {
       setError("Total deductions cannot exceed gross salary.");
       return;
     }
@@ -738,15 +870,27 @@ const EmployeeList = () => {
     setIsSaving(true);
     setError("");
     const { status, ...employeeData } = form;
+    let employeeDetailsSaved = false;
     try {
       const enrollmentImage = facePhotoFile;
       if (editingEmployee) {
         const updatedEmployee = await employeeService.update(
           editingEmployee._id,
-          employeeData,
+          { ...employeeData, replaceEducation: true },
         );
+        employeeDetailsSaved = true;
         if (editingEmployee.status !== status)
           await employeeService.updateStatus(editingEmployee._id, status);
+        if (shouldSaveSalary) {
+          await salaryStructureService.saveForEmployee(
+            editingEmployee._id,
+            salaryStructureId,
+            {
+              salaryType: salaryForm.salaryType,
+              ...salaryNumbers,
+            },
+          );
+        }
         if (enrollmentImage) {
           const photoUpdate = await employeeService.updateProfilePhoto(
             editingEmployee._id,
@@ -803,10 +947,35 @@ const EmployeeList = () => {
         }
         setPage(1);
       }
-      setIsFormOpen(false);
+      if (shouldAddAnother && !editingEmployee) {
+        setEditingEmployee(null);
+        setForm(emptyForm);
+        setIfscDetails(null);
+        setLookupDraft(null);
+        setSalaryForm(emptySalaryForm);
+        setSalaryStructureId(null);
+        setSensitiveValueStatus(emptySensitiveValueStatus);
+        setFaceProfileImageUrl(null);
+        setHasFaceProfile(false);
+        setIsFormOpen(true);
+      } else {
+        setIsFormOpen(false);
+      }
       setReloadKey((current) => current + 1);
     } catch (saveError) {
-      setError(extractErrorMessage(saveError));
+      const message = extractErrorMessage(saveError);
+      if (employeeDetailsSaved) {
+        setReloadKey((current) => current + 1);
+        showToast(
+          `Employee details were saved, but a follow-up update failed: ${message}`,
+          "error",
+        );
+      }
+      setError(
+        employeeDetailsSaved
+          ? `Employee details were saved, but a follow-up update failed: ${message}`
+          : message,
+      );
     } finally {
       stopFaceCamera();
       setFacePhotoFile(null);
@@ -1355,6 +1524,8 @@ const EmployeeList = () => {
           aria-label={`Edit ${employee.name}`}
           title="Edit"
           onClick={() => startEdit(employee)}
+          disabled={loadingEditEmployeeId !== null}
+          isLoading={loadingEditEmployeeId === employee._id}
         >
           <Pencil className="h-4 w-4" aria-hidden="true" />
           {!compact && "Edit"}
@@ -1445,7 +1616,11 @@ const EmployeeList = () => {
             </>
           )}
           {(user?.role === "admin" || user?.role === "hr") && (
-            <Button className="w-full sm:w-auto" onClick={startCreate}>
+            <Button
+              className="w-full sm:w-auto"
+              onClick={startCreate}
+              disabled={loadingEditEmployeeId !== null}
+            >
               <Plus className="h-4 w-4" aria-hidden="true" /> Add employee
             </Button>
           )}
@@ -1772,8 +1947,8 @@ const EmployeeList = () => {
                 </h3>
                 <p className="mt-1 text-xs text-primary-500 dark:text-ink-muted">
                   Aadhaar, PAN, voter ID, and bank account numbers are encrypted
-                  before storage. On edit, leave identity and account fields
-                  blank to keep their saved values.
+                  and never displayed here. On edit, blank fields keep saved
+                  values; enter a new value to replace one.
                 </p>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -1787,6 +1962,13 @@ const EmployeeList = () => {
                   onChange={(event) =>
                     updateField("aadhaarNumber", event.target.value)
                   }
+                  hint={
+                    editingEmployee
+                      ? sensitiveValueStatus.hasAadhaar
+                        ? "A value is on file. Leave blank to keep it."
+                        : "No value is on file. Enter one to add it."
+                      : undefined
+                  }
                   required={!editingEmployee}
                 />
                 <InputField
@@ -1798,6 +1980,13 @@ const EmployeeList = () => {
                   value={form.panNumber}
                   onChange={(event) =>
                     updateField("panNumber", event.target.value)
+                  }
+                  hint={
+                    editingEmployee
+                      ? sensitiveValueStatus.hasPan
+                        ? "A value is on file. Leave blank to keep it."
+                        : "No value is on file. Enter one to add it."
+                      : undefined
                   }
                   required={!editingEmployee}
                 />
@@ -1811,6 +2000,13 @@ const EmployeeList = () => {
                   onChange={(event) =>
                     updateField("voterId", event.target.value)
                   }
+                  hint={
+                    editingEmployee
+                      ? sensitiveValueStatus.hasVoterId
+                        ? "A value is on file. Leave blank to keep it."
+                        : "No value is on file."
+                      : undefined
+                  }
                 />
                 <InputField
                   label="Bank account number"
@@ -1821,6 +2017,13 @@ const EmployeeList = () => {
                   value={form.bankAccountNumber}
                   onChange={(event) =>
                     updateField("bankAccountNumber", event.target.value)
+                  }
+                  hint={
+                    editingEmployee
+                      ? sensitiveValueStatus.hasBankAccount
+                        ? "A value is on file. Leave blank to keep it."
+                        : "No value is on file. Enter one to add it."
+                      : undefined
                   }
                   required={!editingEmployee}
                 />
@@ -2626,15 +2829,17 @@ const EmployeeList = () => {
                 )}
               </SelectField>
             )}
-            {!editingEmployee && (
-              <fieldset className="space-y-5 rounded-2xl border border-primary-100 dark:border-night-line bg-canvas/60 dark:bg-night/80 p-4 sm:col-span-2 sm:p-5">
+            <fieldset className="space-y-5 rounded-2xl border border-primary-100 dark:border-night-line bg-canvas/60 dark:bg-night/80 p-4 sm:col-span-2 sm:p-5">
                 <legend className="px-1 font-heading text-base font-semibold text-primary-900 dark:text-ink">
                   Monthly salary structure
                 </legend>
                 <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                   <p className="text-sm text-primary-600 dark:text-ink-muted">
-                    Enter gross pay, employee deductions, and the employer PF
-                    contribution separately.
+                    {editingEmployee
+                      ? salaryStructureId
+                        ? "Update the employee's current salary structure."
+                        : "Add a salary structure now, or leave all amounts at zero."
+                      : "Enter gross pay, employee deductions, and the employer PF contribution separately."}
                   </p>
                   <p className="text-xs text-primary-400 dark:text-ink-faint">
                     Amounts in INR (₹)
@@ -2648,13 +2853,16 @@ const EmployeeList = () => {
                       prefix="₹"
                       type="number"
                       inputMode="decimal"
-                      min={key === "basicSalary" ? "0.01" : "0"}
+                      min="0"
                       step="0.01"
                       value={salaryForm[key]}
                       onChange={(event) =>
                         updateSalaryField(key, event.target.value)
                       }
-                      required={key === "basicSalary"}
+                      required={
+                        key === "basicSalary" &&
+                        (!editingEmployee || salaryStructureId !== null)
+                      }
                       aria-label={label}
                     />
                   ))}
@@ -2700,11 +2908,22 @@ const EmployeeList = () => {
                   may vary with paid days and loss of pay.
                 </p>
               </fieldset>
-            )}
             <div className="flex flex-col-reverse gap-3 border-t border-primary-100 dark:border-night-line pt-4 sm:col-span-2 sm:flex-row sm:justify-end">
               <Button type="button" variant="ghost" onClick={closeEmployeeForm}>
                 Cancel
               </Button>
+              {!editingEmployee && (
+                <Button
+                  type="submit"
+                  name="nextAction"
+                  value="add-another"
+                  variant="outline"
+                  isLoading={isSaving}
+                  disabled={isCreatingLookup || !hasLookups}
+                >
+                  Save and add another
+                </Button>
+              )}
               <Button
                 type="submit"
                 isLoading={isSaving}

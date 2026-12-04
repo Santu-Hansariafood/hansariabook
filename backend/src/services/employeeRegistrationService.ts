@@ -54,6 +54,23 @@ export interface EmployeeBankDetails {
   state: string;
 }
 
+export const mergeEmployeeEducation = (
+  current: EmployeeEducation | undefined,
+  submitted: EmployeeEducation | undefined,
+  replace = false,
+): EmployeeEducation | undefined => {
+  if (replace) return submitted;
+  if (!current && !submitted) return undefined;
+  return {
+    ...current,
+    ...submitted,
+    additional: [
+      ...(current?.additional ?? []),
+      ...(submitted?.additional ?? []),
+    ],
+  };
+};
+
 const invalidInput = (message: string): never => {
   throw { statusCode: 400, message };
 };

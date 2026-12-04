@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { after, test } from "node:test";
 import {
   encryptEmployeePrivateValue,
+  mergeEmployeeEducation,
   normalizeEmployeeEmail,
   prepareEmployeeContactData,
   prepareEmployeePrivateData,
@@ -322,6 +323,23 @@ test("validates additional education choices and retains partial edit input", ()
       ),
     hasMessage("Additional education 1 qualification is required"),
   );
+});
+
+test("replaces loaded education without duplicating additional records", () => {
+  const record = {
+    institution: "Training Center",
+    boardOrUniversity: "State Board",
+    passingYear: 2020,
+    marksOrGrade: "Pass",
+    qualification: "OTHER" as const,
+  };
+  const saved = { additional: [record] };
+  const edited = { additional: [record] };
+
+  assert.deepEqual(mergeEmployeeEducation(saved, edited, true), edited);
+  assert.equal(mergeEmployeeEducation(saved, edited, true)?.additional?.length, 1);
+  assert.equal(mergeEmployeeEducation(saved, undefined, true), undefined);
+  assert.equal(mergeEmployeeEducation(saved, edited)?.additional?.length, 2);
 });
 
 test("normalizes and validates employee email addresses", () => {

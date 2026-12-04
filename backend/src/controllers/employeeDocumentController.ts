@@ -61,6 +61,7 @@ const getPreparedLetter = async (req) => {
   if (!employee) {
     throw { statusCode: 404, message: "Active employee not found" };
   }
+  const employeeTenantId = employee.tenantId;
   const employeeProfile: EmployeeLetterProfile = {
     name: employee.name,
     employeeCode: employee.employeeCode,
@@ -128,7 +129,7 @@ const getPreparedLetter = async (req) => {
     }
   }
 
-  const tenant = await Tenant.findById(req.user.tenantId)
+  const tenant = await Tenant.findById(employeeTenantId)
     .select("name tagline address email phone logoPath")
     .lean();
   if (!tenant) {
@@ -144,7 +145,7 @@ const getPreparedLetter = async (req) => {
   let holidays: Array<{ name: string; date: string }> = [];
   const signedBy = await User.findOne({
     _id: req.user.userId,
-    tenantId: req.user.tenantId,
+    tenantId: employeeTenantId,
     role: { $in: ["admin", "hr"] },
     isActive: true,
   })
@@ -165,14 +166,14 @@ const getPreparedLetter = async (req) => {
     const joiningYear = employee.joiningDate.getUTCFullYear();
     const [activeSalary, companyHolidays] = await Promise.all([
       SalaryStructure.findOne({
-        tenantId: req.user.tenantId,
+        tenantId: employeeTenantId,
         employeeId: employee._id,
         isActive: true,
       })
         .sort({ createdAt: -1 })
         .lean(),
       Holiday.find({
-        tenantId: req.user.tenantId,
+        tenantId: employeeTenantId,
         date: {
           $gte: `${joiningYear}-01-01`,
           $lte: `${joiningYear}-12-31`,
@@ -348,7 +349,7 @@ const getPreparedEmployeeEmailSignature = async (req) => {
   if (!employee) {
     throw { statusCode: 404, message: "Employee not found" };
   }
-  const tenant = await Tenant.findById(req.user.tenantId)
+  const tenant = await Tenant.findById(employee.tenantId)
     .select("name tagline email phone logoPath")
     .lean();
   if (!tenant) {

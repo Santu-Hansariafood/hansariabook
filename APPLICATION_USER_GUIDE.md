@@ -133,10 +133,17 @@ open during capture.
    The employee photo is used on the employee profile and ID card, and the
    optional face profile supports face verification. Keep the employee's
    permission and photo current.
-6. Save the employee record. The employee login is created automatically using
-   the employee email; the employee signs in with a one-time email code.
-7. Use the employee list to search, filter, edit employee records, and access
-   employee documents or ID-card actions available to your role.
+6. Save the employee record. Choose **Save and add another** to keep the form
+   open for another employee in the same business. The employee login is created
+   automatically using the employee email; the employee signs in with a
+   one-time email code.
+7. Use the employee list to search, filter, and edit employee records. Edit
+   loads the saved education and monthly salary structure. Sensitive identity
+   and bank numbers are never displayed; the form shows whether a value is on
+   file, and leaving it blank keeps the saved value. Enter a replacement only
+   when it needs to change. Employee letters and email signatures use the
+   selected employee's business name and logo. You can also access employee
+   documents or ID-card actions available to your role.
    Administrators can choose a card color and landscape or vertical (portrait)
    orientation before printing. The card includes the employee's email and
    mobile number when those details are available.

@@ -38,7 +38,15 @@ export const listSalaryStructures = async (req, res) => {
     }),
     ...employeeAssignmentFilter(req.user),
   };
+  if (
+    typeof req.query.employeeId === "string" &&
+    req.user.role !== "employee"
+  ) {
+    assertEmployeeAccess(req.user, req.query.employeeId);
+    filter.employeeId = req.query.employeeId;
+  }
   const items = await SalaryStructure.find(filter)
+    .sort({ createdAt: -1 })
     .skip(offset)
     .limit(limit)
     .lean();

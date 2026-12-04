@@ -34,6 +34,7 @@ import {
   employeeAssignmentFilter,
 } from "../utils/hrEmployeeAccess";
 import {
+  mergeEmployeeEducation,
   normalizeEmployeeEmail,
   prepareEmployeeContactData,
   prepareEmployeePrivateData,
@@ -917,6 +918,31 @@ export const getEmployee = async (req, res) => {
   });
 };
 
+export const getEmployeeEditDetails = async (req, res) => {
+  assertEmployeeAccess(req.user, req.params.id);
+  const employee = await Employee.findOne({
+    _id: req.params.id,
+    tenantId: req.user.tenantId,
+  }).select(
+    "+education +aadhaarEncrypted +panEncrypted +voterIdEncrypted +bankAccountEncrypted",
+  );
+  if (!employee) {
+    throw { statusCode: 404, message: "Employee not found" };
+  }
+  const data = await resolveEmployeeProfilePhoto(employee);
+  res.status(200).json({
+    success: true,
+    data: {
+      ...data,
+      education: employee.get("education") ?? null,
+      hasAadhaar: Boolean(employee.get("aadhaarEncrypted")),
+      hasPan: Boolean(employee.get("panEncrypted")),
+      hasVoterId: Boolean(employee.get("voterIdEncrypted")),
+      hasBankAccount: Boolean(employee.get("bankAccountEncrypted")),
+    },
+  });
+};
+
 export const getEmployeeProfilePhoto = async (req, res) => {
   assertEmployeeAccess(req.user, req.params.id);
   if (req.user.role === "employee" && req.user.employeeId !== req.params.id) {
@@ -1278,6 +1304,7 @@ export const updateEmployee = async (req, res) => {
     "insurancePolicyNumber",
     "profilePhoto",
   ];
+  const replaceEducation = req.body.replaceEducation === true;
   const requiredFields = [
     "name",
     "mobile",
@@ -1288,6 +1315,12 @@ export const updateEmployee = async (req, res) => {
   for (const [field, value] of Object.entries(req.body)) {
     if (value === undefined) continue;
     if (field === "education") continue;
+    if (field === "replaceEducation") {
+      if (typeof value !== "boolean") {
+        throw { statusCode: 400, message: "replaceEducation must be a boolean" };
+      }
+      continue;
+    }
     if (typeof value !== "string" && value !== null) {
       throw { statusCode: 400, message: `${field} must be a text value` };
     }
@@ -1362,16 +1395,11 @@ export const updateEmployee = async (req, res) => {
   const educationUpdate =
     privateData.highestEducation === "NONE"
       ? undefined
-      : privateData.education || currentEducation
-        ? {
-            ...currentEducation,
-            ...privateData.education,
-            additional: [
-              ...(currentEducation?.additional ?? []),
-              ...(privateData.education?.additional ?? []),
-            ],
-          }
-        : undefined;
+      : mergeEmployeeEducation(
+          currentEducation,
+          privateData.education,
+          replaceEducation,
+        );
   if (educationUpdate && privateData.highestEducation) {
     const educationLevelRank = {
       NONE: -1,
@@ -1531,7 +1559,12 @@ export const updateEmployee = async (req, res) => {
       )
       .map((field) => [field, 1]),
   );
-  if (privateData.highestEducation === "NONE") unset.education = 1;
+  if (
+    privateData.highestEducation === "NONE" ||
+    (replaceEducation && !privateData.education)
+  ) {
+    unset.education = 1;
+  }
   if (reportingManagerId === "" || reportingManagerId === null)
     unset.reportingManagerId = 1;
   const employee = await Employee.findOneAndUpdate(

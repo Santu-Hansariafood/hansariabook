@@ -82,6 +82,37 @@ export interface EmployeeInput {
   attendanceMode: AttendanceMode;
 }
 
+type EmployeeEducationRecordData = Omit<
+  Partial<EmployeeEducationRecordInput>,
+  "passingYear"
+> & { passingYear?: string | number };
+
+export interface EmployeeEditDetails extends Employee {
+  education?: {
+    secondary?: EmployeeEducationRecordData;
+    higherSecondary?: EmployeeEducationRecordData;
+    graduation?: EmployeeEducationRecordData;
+    masters?: EmployeeEducationRecordData;
+    additional?: Array<
+      EmployeeEducationRecordData &
+        Partial<
+          Pick<
+            EmployeeAdditionalEducationInput,
+            "qualification" | "customQualification"
+          >
+        >
+    >;
+  } | null;
+  hasAadhaar: boolean;
+  hasPan: boolean;
+  hasVoterId: boolean;
+  hasBankAccount: boolean;
+}
+
+export type EmployeeUpdateInput = EmployeeInput & {
+  replaceEducation?: boolean;
+};
+
 export interface EmployeeSalaryInput {
   salaryType: "MONTHLY";
   basicSalary: number;
@@ -215,6 +246,11 @@ export const employeeService = {
   getById: async (id: string): Promise<Employee> => {
     return (await api.get(`/api/employees/${id}`)).data.data as Employee;
   },
+  getEditDetails: async (id: string): Promise<EmployeeEditDetails> => {
+    return (
+      await api.get(`/api/employees/${id}/edit-details`)
+    ).data.data as EmployeeEditDetails;
+  },
   getProfilePhoto: async (id: string): Promise<string | null> => {
     return (
       await api.get(`/api/employees/${id}/profile-photo`)
@@ -280,7 +316,10 @@ export const employeeService = {
   deleteFaceProfile: async (id: string): Promise<void> => {
     await api.delete(`/api/employees/${id}/face-profile`);
   },
-  update: async (id: string, data: EmployeeInput): Promise<Employee> => {
+  update: async (
+    id: string,
+    data: EmployeeUpdateInput,
+  ): Promise<Employee> => {
     return (await api.put(`/api/employees/${id}`, data)).data.data as Employee;
   },
 };
