@@ -40,14 +40,14 @@ const AttendanceTimeWithPhoto = ({
       </button>
       {isOpen && (
         <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/80 p-4"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/85 p-2 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label={imageLabel}
           onClick={() => setIsOpen(false)}
         >
           <div
-            className="relative flex max-h-[90vh] max-w-4xl items-center justify-center"
+            className="relative flex max-h-[94dvh] w-full max-w-6xl items-center justify-center"
             onClick={(event) => event.stopPropagation()}
           >
             <button
@@ -61,7 +61,7 @@ const AttendanceTimeWithPhoto = ({
             <img
               src={imageUrl}
               alt={imageLabel}
-              className="max-h-[85vh] max-w-full rounded-xl object-contain shadow-2xl"
+              className="max-h-[90dvh] max-w-full rounded-xl object-contain shadow-2xl"
             />
           </div>
         </div>
