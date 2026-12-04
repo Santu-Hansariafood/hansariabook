@@ -28,6 +28,8 @@ interface DataTableProps<T> {
   minWidthClassName?: string;
   pagination?: DataTablePagination;
   renderTabletRow?: (row: T) => ReactNode;
+  renderMobileRow?: (row: T) => ReactNode;
+  mobileHeader?: ReactNode;
 }
 
 /** Column headers become the field labels on the mobile card layout. */
@@ -51,6 +53,8 @@ const DataTable = <T,>({
   minWidthClassName = "min-w-full",
   pagination,
   renderTabletRow,
+  renderMobileRow,
+  mobileHeader,
 }: DataTableProps<T>) => {
   const pageCount = Math.max(pagination?.totalPages ?? 1, 1);
   const firstItem =
@@ -124,56 +128,89 @@ const DataTable = <T,>({
         </table>
       </div>
 
-      {/* Mobile: one card per row */}
-      <ul
-        className="grid gap-3 p-3 md:hidden"
-        aria-busy={loading}
-      >
-        {loading ? (
-          <li className="rounded-2xl border border-primary-100 bg-white/75 px-4 py-12 text-center text-primary-500 shadow-soft dark:border-night-line dark:bg-night-panel/80 dark:text-ink-muted">
-            <span className="inline-flex items-center gap-3">
-              <Spinner /> Loading...
-            </span>
-          </li>
-        ) : data.length === 0 ? (
-          <li className="rounded-2xl border border-primary-100 bg-white/75 px-4 py-12 text-center shadow-soft dark:border-night-line dark:bg-night-panel/80">
-            {emptyMessage}
-          </li>
-        ) : (
-          data.map((row, index) => (
-            <li
-              key={rowKey(row)}
-              style={staggerDelay(index)}
-              className="animate-fade-in-up rounded-2xl border border-primary-100 bg-white/80 px-4 py-4 shadow-[0_10px_24px_-20px_rgba(15,23,42,0.65)] dark:border-night-line dark:bg-night-panel/85"
-            >
-              <dl className="grid gap-2.5">
-                {columns.map((column) => {
-                  const label = tableHeaderLabel(column.header);
-                  return (
-                    <div
-                      key={column.id}
-                      className="grid grid-cols-[minmax(4.75rem,auto)_1fr] items-baseline gap-x-3 gap-y-1"
-                    >
-                      {label ? (
-                        <dt className="text-[11px] font-semibold uppercase tracking-wide text-primary-500 dark:text-ink-muted">
-                          {label}
-                        </dt>
-                      ) : (
-                        <dt aria-hidden="true" />
-                      )}
-                      <dd
-                        className={`min-w-0 text-primary-900 dark:text-ink ${column.cellClassName ?? ""} max-sm:text-left max-sm:whitespace-normal`}
-                      >
-                        {column.render(row)}
-                      </dd>
-                    </div>
-                  );
-                })}
-              </dl>
+      {renderMobileRow ? (
+        <div className="overflow-x-auto md:hidden" aria-busy={loading}>
+          <ul
+            className="min-w-[680px] divide-y divide-primary-100 dark:divide-night-line"
+            aria-label="Compact rows"
+          >
+            {mobileHeader && (
+              <li
+                className="px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-primary-500 dark:text-ink-muted"
+                aria-hidden="true"
+              >
+                {mobileHeader}
+              </li>
+            )}
+            {loading ? (
+              <li className="px-4 py-10 text-center text-primary-500 dark:text-ink-muted">
+                <span className="inline-flex items-center gap-3">
+                  <Spinner /> Loading...
+                </span>
+              </li>
+            ) : data.length === 0 ? (
+              <li className="px-4 py-10 text-center">{emptyMessage}</li>
+            ) : (
+              data.map((row, index) => (
+                <li
+                  key={rowKey(row)}
+                  style={staggerDelay(index)}
+                  className="animate-fade-in-up px-4 py-3"
+                >
+                  {renderMobileRow(row)}
+                </li>
+              ))
+            )}
+          </ul>
+        </div>
+      ) : (
+        <ul className="grid gap-3 p-3 md:hidden" aria-busy={loading}>
+          {loading ? (
+            <li className="rounded-2xl border border-primary-100 bg-white/75 px-4 py-12 text-center text-primary-500 shadow-soft dark:border-night-line dark:bg-night-panel/80 dark:text-ink-muted">
+              <span className="inline-flex items-center gap-3">
+                <Spinner /> Loading...
+              </span>
             </li>
-          ))
-        )}
-      </ul>
+          ) : data.length === 0 ? (
+            <li className="rounded-2xl border border-primary-100 bg-white/75 px-4 py-12 text-center shadow-soft dark:border-night-line dark:bg-night-panel/80">
+              {emptyMessage}
+            </li>
+          ) : (
+            data.map((row, index) => (
+              <li
+                key={rowKey(row)}
+                style={staggerDelay(index)}
+                className="animate-fade-in-up rounded-2xl border border-primary-100 bg-white/80 px-4 py-4 shadow-[0_10px_24px_-20px_rgba(15,23,42,0.65)] dark:border-night-line dark:bg-night-panel/85"
+              >
+                <dl className="grid gap-2.5">
+                  {columns.map((column) => {
+                    const label = tableHeaderLabel(column.header);
+                    return (
+                      <div
+                        key={column.id}
+                        className="grid grid-cols-[minmax(4.75rem,auto)_1fr] items-baseline gap-x-3 gap-y-1"
+                      >
+                        {label ? (
+                          <dt className="text-[11px] font-semibold uppercase tracking-wide text-primary-500 dark:text-ink-muted">
+                            {label}
+                          </dt>
+                        ) : (
+                          <dt aria-hidden="true" />
+                        )}
+                        <dd
+                          className={`min-w-0 text-primary-900 dark:text-ink ${column.cellClassName ?? ""} max-sm:text-left max-sm:whitespace-normal`}
+                        >
+                          {column.render(row)}
+                        </dd>
+                      </div>
+                    );
+                  })}
+                </dl>
+              </li>
+            ))
+          )}
+        </ul>
+      )}
 
       {renderTabletRow && (
         <ul

@@ -29,4 +29,25 @@ describe("DataTable", () => {
     expect(tabletRows).toHaveClass("md:block", "lg:hidden");
     expect(within(tabletRows).getByText("Employee row: Riya Example")).toBeInTheDocument();
   });
+
+  it("renders compact mobile rows with a single-line header", () => {
+    const columns: DataTableColumn<Row>[] = [
+      { id: "name", header: "Name", render: (row) => row.name },
+    ];
+    render(
+      <DataTable
+        columns={columns}
+        data={[{ id: "employee-1", name: "Riya Example" }]}
+        rowKey={(row) => row.id}
+        renderMobileRow={(row) => <span>Employee row: {row.name}</span>}
+        mobileHeader={<span>Employee</span>}
+      />,
+    );
+
+    const mobileRows = screen.getByRole("list", { name: "Compact rows" });
+    expect(within(mobileRows).getByText("Employee")).toBeInTheDocument();
+    expect(
+      within(mobileRows).getByText("Employee row: Riya Example"),
+    ).toBeInTheDocument();
+  });
 });

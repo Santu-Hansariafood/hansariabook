@@ -82,6 +82,12 @@ export interface EmployeeInput {
   attendanceMode: AttendanceMode;
 }
 
+export interface EmployeeListFilters {
+  status?: Employee["status"];
+  departmentId?: string;
+  shiftId?: string;
+}
+
 type EmployeeEducationRecordData = Omit<
   Partial<EmployeeEducationRecordInput>,
   "passingYear"
@@ -202,10 +208,17 @@ export const EMPLOYEE_PAGE_SIZE = 20;
 
 const getEmployeePage = async (
   page = 1,
+  filters: EmployeeListFilters = {},
 ): Promise<PaginatedResult<Employee>> => {
   const payload = (
     await api.get("/api/employees", {
-      params: { page, limit: EMPLOYEE_PAGE_SIZE },
+      params: {
+        page,
+        limit: EMPLOYEE_PAGE_SIZE,
+        status: filters.status,
+        departmentId: filters.departmentId,
+        shiftId: filters.shiftId,
+      },
     })
   ).data.data;
   const pagination = payload?.pagination;

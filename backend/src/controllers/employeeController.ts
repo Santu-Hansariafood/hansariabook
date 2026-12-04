@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import Employee from "../models/Employee";
 import SalaryStructure from "../models/SalaryStructure";
 import Branch from "../models/Branch";
@@ -102,12 +103,34 @@ export const listEmployees = async (req, res) => {
     limit: String(EMPLOYEE_PAGE_SIZE),
   });
   const limit = EMPLOYEE_PAGE_SIZE;
+  const { departmentId, shiftId, status } = req.query;
+  const validStatuses = ["ACTIVE", "INACTIVE", "TERMINATED"];
+  if (
+    departmentId !== undefined &&
+    (typeof departmentId !== "string" ||
+      !mongoose.isValidObjectId(departmentId))
+  ) {
+    throw { statusCode: 400, message: "Invalid department filter" };
+  }
+  if (
+    shiftId !== undefined &&
+    (typeof shiftId !== "string" || !mongoose.isValidObjectId(shiftId))
+  ) {
+    throw { statusCode: 400, message: "Invalid shift filter" };
+  }
+  if (status !== undefined && !validStatuses.includes(status)) {
+    throw { statusCode: 400, message: "Invalid employee status filter" };
+  }
   const filter = {
     tenantId: req.user.tenantId,
     ...employeeAssignmentFilter(req.user, "_id"),
+    ...(departmentId && { departmentId }),
+    ...(shiftId && { shiftId }),
+    ...(status && { status }),
   };
   const items = await Employee.find(filter)
-    .sort({ createdAt: -1, _id: -1 })
+    .sort({ name: 1, _id: 1 })
+    .collation({ locale: "en", strength: 2 })
     .skip(offset)
     .limit(limit)
     .lean();

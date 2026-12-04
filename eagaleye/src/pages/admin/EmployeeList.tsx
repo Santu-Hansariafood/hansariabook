@@ -47,6 +47,7 @@ import {
   type EmployeeImportResult,
   type EmployeeImportRow,
   type EmployeeInput,
+  type EmployeeListFilters,
   type EmployeeAdditionalEducationInput,
   type EmployeeEditDetails,
   type EmployeeEducationInput,
@@ -374,7 +375,11 @@ const EmployeeList = () => {
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [statusFilter, setStatusFilter] = useState<
+    EmployeeListFilters["status"] | "ALL"
+  >("ALL");
+  const [departmentFilter, setDepartmentFilter] = useState("");
+  const [shiftFilter, setShiftFilter] = useState("");
   const [error, setError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
   const [importFile, setImportFile] = useState<File | null>(null);
@@ -473,7 +478,11 @@ const EmployeeList = () => {
       try {
         const [result, branches, departments, designations, shifts] =
           await Promise.all([
-            employeeService.getAll(page),
+            employeeService.getAll(page, {
+              status: statusFilter === "ALL" ? undefined : statusFilter,
+              departmentId: departmentFilter || undefined,
+              shiftId: shiftFilter || undefined,
+            }),
             api.get("/api/branches", { params: { page: 1, limit: 100 } }),
             api.get("/api/departments", { params: { page: 1, limit: 100 } }),
             api.get("/api/designations", { params: { page: 1, limit: 100 } }),
@@ -500,19 +509,16 @@ const EmployeeList = () => {
     return () => {
       isCurrent = false;
     };
-  }, [page, reloadKey]);
+  }, [page, reloadKey, statusFilter, departmentFilter, shiftFilter]);
 
   const visibleEmployees = useMemo(
     () =>
       employees.filter((employee) => {
         const searchText =
           `${employee.name} ${employee.employeeCode} ${employee.email ?? ""} ${employee.mobile}`.toLowerCase();
-        return (
-          searchText.includes(search.toLowerCase()) &&
-          (statusFilter === "ALL" || employee.status === statusFilter)
-        );
+        return searchText.includes(search.toLowerCase());
       }),
-    [employees, search, statusFilter],
+    [employees, search],
   );
   const getLookupLabel = (
     collection: string,
@@ -651,10 +657,19 @@ const EmployeeList = () => {
     setLoadingEditEmployeeId(employee._id);
     setError("");
     try {
-      const [details, salary] = await Promise.all([
+      const [detailsResult, salaryResult] = await Promise.allSettled([
         employeeService.getEditDetails(employee._id),
         salaryStructureService.getForEmployee(employee._id),
       ]);
+      if (detailsResult.status === "rejected") throw detailsResult.reason;
+      const details = detailsResult.value;
+      const salary =
+        salaryResult.status === "fulfilled" ? salaryResult.value : null;
+      if (salaryResult.status === "rejected") {
+        setError(
+          `Employee details loaded, but salary details could not be loaded: ${extractErrorMessage(salaryResult.reason)}`,
+        );
+      }
       const currentEmployee = { ...employee, ...details };
       setEditingEmployee(currentEmployee);
       setIfscDetails(currentEmployee.bankDetails ?? null);
@@ -1476,8 +1491,8 @@ const EmployeeList = () => {
       </p>
     </div>
   );
-  const renderEmployeeActions = (employee: Employee, compact = false) => {
-    const compactClass = compact ? "!h-9 !w-9 !px-0 !py-0" : "";
+  const renderEmployeeActions = (employee: Employee) => {
+    const compactClass = "!h-9 !w-9 !px-0 !py-0";
     return (
       <>
         <Button
@@ -1490,7 +1505,6 @@ const EmployeeList = () => {
           onClick={() => openEmployeeDocuments(employee)}
         >
           <FileText className="h-4 w-4" aria-hidden="true" />
-          {!compact && "Letters"}
         </Button>
         <Button
           type="button"
@@ -1502,7 +1516,6 @@ const EmployeeList = () => {
           onClick={() => setIdCardEmployee(employee)}
         >
           <IdCard className="h-4 w-4" aria-hidden="true" />
-          {!compact && "ID card"}
         </Button>
         <Button
           type="button"
@@ -1514,7 +1527,6 @@ const EmployeeList = () => {
           onClick={() => setSignatureEmployee(employee)}
         >
           <Mail className="h-4 w-4" aria-hidden="true" />
-          {!compact && "Email signature"}
         </Button>
         <Button
           type="button"
@@ -1528,11 +1540,40 @@ const EmployeeList = () => {
           isLoading={loadingEditEmployeeId === employee._id}
         >
           <Pencil className="h-4 w-4" aria-hidden="true" />
-          {!compact && "Edit"}
         </Button>
       </>
     );
   };
+  const renderMobileEmployee = (employee: Employee) => (
+    <div className="grid min-w-0 grid-cols-[minmax(0,1.5fr)_minmax(7rem,1fr)_minmax(6rem,0.8fr)_auto_auto] items-center gap-3">
+      <div className="flex min-w-0 items-center gap-2">
+        {employee.profilePhoto ? (
+          <LazyImage
+            src={employee.profilePhoto}
+            alt=""
+            className="h-8 w-8 shrink-0 rounded-full object-cover"
+          />
+        ) : (
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-100 text-xs font-semibold text-primary-700 dark:bg-night-raised dark:text-ink-soft">
+            {employee.name.slice(0, 1).toUpperCase()}
+          </span>
+        )}
+        <span className="truncate font-medium text-primary-900 dark:text-ink">
+          {employee.name}
+        </span>
+      </div>
+      <span className="truncate text-sm text-primary-700 dark:text-ink-soft">
+        {getLookupLabel("departments", employee.departmentId)}
+      </span>
+      <span className="truncate text-sm text-primary-700 dark:text-ink-soft">
+        {getLookupLabel("shifts", employee.shiftId)}
+      </span>
+      {renderEmployeeStatus(employee)}
+      <div className="flex items-center justify-end gap-0.5">
+        {renderEmployeeActions(employee)}
+      </div>
+    </div>
+  );
   const renderEmployeeStatus = (employee: Employee) => (
     <span
       className={`rounded-full px-2.5 py-1 text-xs font-medium ${employee.status === "ACTIVE" ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300" : employee.status === "INACTIVE" ? "bg-primary-100 dark:bg-night-raised text-primary-600 dark:text-ink-muted" : "bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300"}`}
@@ -1576,7 +1617,7 @@ const EmployeeList = () => {
       </div>
       {renderEmployeeStatus(employee)}
       <div className="flex items-center justify-end gap-0.5">
-        {renderEmployeeActions(employee, true)}
+        {renderEmployeeActions(employee)}
       </div>
     </div>
   );
@@ -3138,7 +3179,7 @@ const EmployeeList = () => {
       )}
 
       <section className="surface">
-        <div className="flex flex-col gap-3 border-b border-primary-100 dark:border-night-line p-4 sm:flex-row sm:items-end">
+        <div className="flex flex-col gap-3 border-b border-primary-100 dark:border-night-line p-4 sm:flex-row sm:flex-wrap sm:items-end">
           <InputField
             wrapperClassName="min-w-0 flex-1"
             className="mt-0 pl-9"
@@ -3152,13 +3193,58 @@ const EmployeeList = () => {
             wrapperClassName="sm:w-48"
             className="mt-0"
             value={statusFilter}
-            onChange={(event) => setStatusFilter(event.target.value)}
+            onChange={(event) => {
+              const value = event.target.value;
+              if (
+                value === "ALL" ||
+                value === "ACTIVE" ||
+                value === "INACTIVE" ||
+                value === "TERMINATED"
+              ) {
+                setStatusFilter(value);
+                setPage(1);
+              }
+            }}
             aria-label="Filter by employee status"
           >
             <option value="ALL">All statuses</option>
             <option value="ACTIVE">Active</option>
             <option value="INACTIVE">Inactive</option>
             <option value="TERMINATED">Terminated</option>
+          </SelectField>
+          <SelectField
+            wrapperClassName="sm:w-48"
+            className="mt-0"
+            value={departmentFilter}
+            onChange={(event) => {
+              setDepartmentFilter(event.target.value);
+              setPage(1);
+            }}
+            aria-label="Filter by department"
+          >
+            <option value="">All departments</option>
+            {lookups.departments?.map((department) => (
+              <option key={department._id} value={department._id}>
+                {department.name ?? department._id}
+              </option>
+            ))}
+          </SelectField>
+          <SelectField
+            wrapperClassName="sm:w-48"
+            className="mt-0"
+            value={shiftFilter}
+            onChange={(event) => {
+              setShiftFilter(event.target.value);
+              setPage(1);
+            }}
+            aria-label="Filter by shift"
+          >
+            <option value="">All shifts</option>
+            {lookups.shifts?.map((shift) => (
+              <option key={shift._id} value={shift._id}>
+                {shift.name ?? shift._id}
+              </option>
+            ))}
           </SelectField>
         </div>
         <DataTable
@@ -3169,6 +3255,16 @@ const EmployeeList = () => {
           emptyMessage={employeeEmptyMessage}
           minWidthClassName="min-w-[720px]"
           renderTabletRow={renderTabletEmployee}
+          renderMobileRow={renderMobileEmployee}
+          mobileHeader={
+            <div className="grid grid-cols-[minmax(0,1.5fr)_minmax(7rem,1fr)_minmax(6rem,0.8fr)_auto_auto] items-center gap-3">
+              <span>Employee</span>
+              <span>Department</span>
+              <span>Shift</span>
+              <span>Status</span>
+              <span>Actions</span>
+            </div>
+          }
           pagination={{
             page,
             pageSize: EMPLOYEE_PAGE_SIZE,
