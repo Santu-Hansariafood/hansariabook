@@ -3,11 +3,13 @@ import Employee from "../models/Employee";
 import LeaveRequest from "../models/LeaveRequest";
 import Shift from "../models/Shift";
 import { getIndiaBusinessDate } from "../utils/businessTime";
+import { isIndiaSaturday } from "../utils/attendanceCalculations";
 import {
   buildAttendanceEditFields,
   buildStationAttendanceFields,
   buildMonthlyAttendanceRows,
 } from "./attendanceAdminRules";
+import { recalculateMonthlySaturdayOvertime } from "./attendanceOvertimeService";
 import { isValidDateOnly } from "../utils/holidayValidation";
 import { assertAttendancePeriodIsEditable } from "./attendanceLockService";
 
@@ -59,6 +61,14 @@ export const updateAttendanceRecord = async (
   }
   record.updatedBy = updatedBy;
   await record.save();
+  if (isIndiaSaturday(record.date) && shift?.startTime && shift?.endTime) {
+    record.overtimeMinutes = await recalculateMonthlySaturdayOvertime(
+      tenantId,
+      record.employeeId,
+      record.date,
+      shift,
+    );
+  }
   return record.toObject();
 };
 
@@ -141,9 +151,17 @@ export const saveStationAttendanceEntry = async (
     existing.stationApprovalStatus = "PENDING";
     existing.updatedBy = updatedBy;
     await existing.save();
+    if (isIndiaSaturday(date) && shift?.startTime && shift?.endTime) {
+      existing.overtimeMinutes = await recalculateMonthlySaturdayOvertime(
+        tenantId,
+        employeeId,
+        date,
+        shift,
+      );
+    }
     return existing.toObject();
   }
-  return AttendanceRecord.create({
+  const created = await AttendanceRecord.create({
     tenantId,
     employeeId,
     date,
@@ -155,6 +173,15 @@ export const saveStationAttendanceEntry = async (
     createdBy: updatedBy,
     updatedBy,
   });
+  if (isIndiaSaturday(date) && shift?.startTime && shift?.endTime) {
+    created.overtimeMinutes = await recalculateMonthlySaturdayOvertime(
+      tenantId,
+      employeeId,
+      date,
+      shift,
+    );
+  }
+  return created;
 };
 
 export const approveStationAttendance = async (

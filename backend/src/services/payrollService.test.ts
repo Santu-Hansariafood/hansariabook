@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { calculatePayrollAmounts } from "./payrollService";
+import {
+  calculatePaidAttendanceDays,
+  calculatePayrollAmounts,
+} from "./payrollService";
 
 test("shows employer PF separately without reducing in-hand pay", () => {
   const amounts = calculatePayrollAmounts(
@@ -23,5 +26,10 @@ test("shows employer PF separately without reducing in-hand pay", () => {
   assert.equal(amounts.totalDeductions, 2500);
   assert.equal(amounts.netSalary, 12500);
   assert.equal(amounts.employerContributions.pf, 900);
+});
+
+test("the first two monthly half-days are paid in full and later ones at half pay", () => {
+  assert.equal(calculatePaidAttendanceDays(10, 2, 2), 14);
+  assert.equal(calculatePaidAttendanceDays(10, 2, 3), 14.5);
 });
 

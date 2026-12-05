@@ -9,9 +9,21 @@ import { extractErrorMessage } from "../../utils/errorHandler";
 import type { AttendanceRecord } from "../../types";
 import PunchInOut from "./PunchInOut";
 
+const getIndiaMonthValue = (date: Date) => {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(date);
+  return `${parts.find((part) => part.type === "year")?.value}-${parts.find((part) => part.type === "month")?.value}`;
+};
+
 const AttendancePage = () => {
   const { user } = useAuth();
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
+  const [selectedMonth, setSelectedMonth] = useState(() =>
+    getIndiaMonthValue(new Date()),
+  );
   const [isLoadingHistory, setIsLoadingHistory] = useState(true);
   const [historyError, setHistoryError] = useState("");
 
@@ -19,13 +31,22 @@ const AttendancePage = () => {
     let isCurrent = true;
     const loadHistory = async () => {
       setIsLoadingHistory(true);
+      if (!/^\d{4}-\d{2}$/.test(selectedMonth)) {
+        setHistoryError("Select a valid attendance month.");
+        setRecords([]);
+        setIsLoadingHistory(false);
+        return;
+      }
+      const [year, month] = selectedMonth.split("-").map(Number);
       try {
         const result = await attendanceService.getRecords(
           1,
-          20,
+          31,
           undefined,
           undefined,
           true,
+          month,
+          year,
         );
         if (isCurrent) {
           setRecords(result.items);
@@ -44,7 +65,7 @@ const AttendancePage = () => {
       isCurrent = false;
       window.removeEventListener("attendance:record-updated", refreshHistory);
     };
-  }, []);
+  }, [selectedMonth]);
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
@@ -76,11 +97,24 @@ const AttendancePage = () => {
               id="attendance-history-title"
               className="font-heading text-lg font-semibold text-primary-900 dark:text-ink"
             >
-              Your recent attendance
+              Monthly attendance
             </h2>
             <p className="mt-1 text-sm text-primary-500 dark:text-ink-muted">
-              Select a punch time to view its face verification photo.
+              Review this month&apos;s punches. Select a punch time to view its
+              verification photo.
             </p>
+          </div>
+          <div className="px-5 py-4">
+            <label className="block max-w-xs text-sm font-medium text-primary-700 dark:text-ink-soft">
+              Attendance month
+              <input
+                className="field mt-1"
+                type="month"
+                value={selectedMonth}
+                max={getIndiaMonthValue(new Date())}
+                onChange={(event) => setSelectedMonth(event.target.value)}
+              />
+            </label>
           </div>
           {historyError && (
             <div className="m-4 alert-error" role="alert">
@@ -94,7 +128,7 @@ const AttendancePage = () => {
           ) : records.length === 0 ? (
             <div className="px-6 py-10 text-center text-sm text-primary-500 dark:text-ink-muted">
               <CalendarDays className="mx-auto h-7 w-7 text-primary-300 dark:text-ink-faint" />
-              <p className="mt-2">No attendance records yet.</p>
+              <p className="mt-2">No attendance records for this month.</p>
             </div>
           ) : (
             <ul className="divide-y divide-primary-100 dark:divide-night-line">

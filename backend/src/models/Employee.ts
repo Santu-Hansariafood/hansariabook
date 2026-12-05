@@ -70,6 +70,7 @@ const omitPrivateEmployeeFields = (_document, value) => {
   delete value.voterIdEncrypted;
   delete value.bankAccountEncrypted;
   delete value.education;
+  delete value.attendanceSelfieConsentAt;
   return value;
 };
 
@@ -201,6 +202,7 @@ const employeeSchema = new mongoose.Schema(
       enum: ["FACE_ONLY", "FACE_WITH_LOCATION"],
       default: "FACE_ONLY",
     },
+    attendanceSelfieConsentAt: { type: Date },
     status: {
       type: String,
       required: true,

@@ -12,6 +12,8 @@ import {
   punchOut,
   punchWithFace,
   punchWithSelfie,
+  getAttendanceSelfieConsent,
+  updateAttendanceSelfieConsent,
   reviewAttendanceSelfie,
   createFaceAttendanceChallenge,
   guideFaceAttendance,
@@ -121,6 +123,8 @@ router.patch(
   approveStationAttendanceForDate,
 );
 router.get("/today", getTodayAttendanceRecord);
+router.get("/selfie-consent", getAttendanceSelfieConsent);
+router.post("/selfie-consent", updateAttendanceSelfieConsent);
 router.get(
   "/monthly-report",
   authorize("admin", "hr"),

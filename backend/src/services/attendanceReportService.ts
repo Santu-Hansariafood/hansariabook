@@ -7,6 +7,7 @@ import { buildPayslipPdf } from "./payslipPdfService";
 import { getOrCreatePayslipTemplate } from "./payslipTemplateService";
 import { getPayslipPassword } from "./payslipSecurityService";
 import { renderBrandedEmail, renderDetailRows } from "../utils/emailLayout";
+import { ATTENDANCE_LATE_GRACE_MINUTES } from "../utils/attendanceCalculations";
 import { sendEmail } from "./emailService";
 
 const reportTimeZone = "Asia/Kolkata";
@@ -139,7 +140,7 @@ const getLateMinutes = (record, shift) => {
     0,
     hour * 60 +
       minute -
-      (shiftHour * 60 + shiftMinute + (shift.gracePeriodMinutes || 0)),
+      (shiftHour * 60 + shiftMinute + ATTENDANCE_LATE_GRACE_MINUTES),
   );
 };
 

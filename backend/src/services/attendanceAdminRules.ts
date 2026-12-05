@@ -2,7 +2,11 @@ import {
   getIndiaCalendarDateParts,
   getIndiaShiftStart,
 } from "../utils/businessTime";
-import { calculateEarlyArrivalOvertimeMinutes } from "../utils/attendanceCalculations";
+import {
+  ATTENDANCE_LATE_GRACE_MINUTES,
+  calculateEarlyArrivalOvertimeMinutes,
+  isIndiaSaturday,
+} from "../utils/attendanceCalculations";
 
 export const attendanceRecordStatuses = [
   "IN_PROGRESS",
@@ -92,11 +96,13 @@ export const buildAttendanceEditFields = (
 
   let workingHours: number | undefined;
   let overtimeMinutes = punchInTime
-    ? calculateEarlyArrivalOvertimeMinutes(
-        punchInTime,
-        date,
-        shift?.startTime,
-      )
+    ? isIndiaSaturday(date)
+      ? 0
+      : calculateEarlyArrivalOvertimeMinutes(
+          punchInTime,
+          date,
+          shift?.startTime,
+        )
     : undefined;
   if (punchInTime && punchOutTime) {
     const workedMinutes = Math.round(
@@ -108,9 +114,7 @@ export const buildAttendanceEditFields = (
   let lateMinutes = 0;
   if (punchInTime && shift?.startTime) {
     const shiftStart = getIndiaShiftStart(date, shift.startTime);
-    shiftStart.setMinutes(
-      shiftStart.getMinutes() + (shift.gracePeriodMinutes || 0),
-    );
+    shiftStart.setMinutes(shiftStart.getMinutes() + ATTENDANCE_LATE_GRACE_MINUTES);
     lateMinutes = Math.max(
       0,
       Math.ceil((punchInTime.getTime() - shiftStart.getTime()) / 60_000),

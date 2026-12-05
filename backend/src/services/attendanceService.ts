@@ -9,8 +9,13 @@ import {
   getIndiaBusinessDate,
   getIndiaShiftStart,
 } from "../utils/businessTime";
-import { calculateEarlyArrivalOvertimeMinutes } from "../utils/attendanceCalculations";
+import {
+  ATTENDANCE_LATE_GRACE_MINUTES,
+  calculateEarlyArrivalOvertimeMinutes,
+  isIndiaSaturday,
+} from "../utils/attendanceCalculations";
 import { assertAttendancePeriodIsEditable } from "./attendanceLockService";
+import { recalculateMonthlySaturdayOvertime } from "./attendanceOvertimeService";
 
 const startOfDay = (d) => {
   if (!d) return getIndiaBusinessDate();
@@ -55,13 +60,11 @@ export const punchIn = async (
   let overtimeMinutes = 0;
   if (shift) {
     const shiftStart = getIndiaShiftStart(now, shift.startTime);
-    overtimeMinutes = calculateEarlyArrivalOvertimeMinutes(
-      now,
-      today,
-      shift.startTime,
-    );
+    overtimeMinutes = isIndiaSaturday(today)
+      ? 0
+      : calculateEarlyArrivalOvertimeMinutes(now, today, shift.startTime);
     shiftStart.setMinutes(
-      shiftStart.getMinutes() + (shift.gracePeriodMinutes || 0),
+      shiftStart.getMinutes() + ATTENDANCE_LATE_GRACE_MINUTES,
     );
     lateMinutes = Math.max(
       0,
@@ -197,11 +200,14 @@ export const punchOut = async (
     employee?.shiftId
       ? await Shift.findOne({ _id: employee.shiftId, tenantId })
       : null;
-  const overtimeMinutes = calculateEarlyArrivalOvertimeMinutes(
-    record.punchInTime,
-    record.date,
-    shift?.startTime,
-  );
+  const isSaturday = isIndiaSaturday(record.date);
+  const overtimeMinutes = isSaturday
+    ? 0
+    : calculateEarlyArrivalOvertimeMinutes(
+        record.punchInTime,
+        record.date,
+        shift?.startTime,
+      );
 
   record.punchOutTime = now;
   record.punchOutSource = getPunchSource(deviceType);
@@ -228,6 +234,14 @@ export const punchOut = async (
     record.status = workingHours < 4 ? "HALF_DAY" : isLate ? "LATE" : "PRESENT";
   }
   await record.save();
+  if (isSaturday && shift?.startTime && shift?.endTime) {
+    record.overtimeMinutes = await recalculateMonthlySaturdayOvertime(
+      tenantId,
+      employeeId,
+      record.date,
+      shift,
+    );
+  }
   return record;
 };
 

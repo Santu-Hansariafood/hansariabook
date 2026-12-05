@@ -7,6 +7,16 @@ import Payslip from "../models/Payslip";
 
 const roundMoney = (value: number) => Math.round((value || 0) * 100) / 100;
 
+export const calculatePaidAttendanceDays = (
+  presentDays: number,
+  leaveDays: number,
+  halfDayCount: number,
+) =>
+  presentDays +
+  leaveDays +
+  Math.min(halfDayCount, 2) +
+  Math.max(0, halfDayCount - 2) * 0.5;
+
 export const calculatePayrollAmounts = (
   salaryStructure,
   paidDays: number,
@@ -110,6 +120,9 @@ export const calculatePayroll = async (
     const absentDays = attendanceRecords.filter(
       (r) => r.status === "ABSENT",
     ).length;
+    const halfDayCount = attendanceRecords.filter(
+      (r) => r.status === "HALF_DAY",
+    ).length;
     const overtimeMinutes = attendanceRecords.reduce(
       (sum, r) => sum + (r.overtimeMinutes || 0),
       0,
@@ -125,7 +138,12 @@ export const calculatePayroll = async (
     }).lean();
     const leaveDays = leaveRequests.reduce((sum, l) => sum + l.totalDays, 0);
 
-    const lopDays = Math.max(0, totalDaysInMonth - presentDays - leaveDays);
+    const paidDays = calculatePaidAttendanceDays(
+      presentDays,
+      leaveDays,
+      halfDayCount,
+    );
+    const lopDays = Math.max(0, totalDaysInMonth - paidDays);
 
     const salaryStructure = await SalaryStructure.findOne({
       employeeId: employee._id,
@@ -137,7 +155,7 @@ export const calculatePayroll = async (
 
     const amounts = calculatePayrollAmounts(
       salaryStructure,
-      presentDays + leaveDays,
+      paidDays,
       totalDaysInMonth,
     );
 

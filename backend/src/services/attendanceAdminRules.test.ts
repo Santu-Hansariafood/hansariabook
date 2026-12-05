@@ -59,6 +59,23 @@ test("admin attendance edits calculate overtime only for arrivals before shift t
   );
 });
 
+test("attendance edits use the fixed ten-minute late grace", () => {
+  const date = new Date("2026-03-20T00:00:00.000Z");
+  const exactlyWithinGrace = buildAttendanceEditFields(
+    { punchInTime: "09:10", status: "PRESENT", fineAmount: 0 },
+    date,
+    { startTime: "09:00", gracePeriodMinutes: 45 },
+  );
+  const beyondGrace = buildAttendanceEditFields(
+    { punchInTime: "09:11", status: "LATE", fineAmount: 0 },
+    date,
+    { startTime: "09:00", gracePeriodMinutes: 0 },
+  );
+
+  assert.equal(exactlyWithinGrace.lateMinutes, 0);
+  assert.equal(beyondGrace.lateMinutes, 1);
+});
+
 test("station entries validate a punch-in and calculate status for the selected date", () => {
   const date = new Date("2026-03-20T00:00:00.000Z");
   const fields = buildStationAttendanceFields(

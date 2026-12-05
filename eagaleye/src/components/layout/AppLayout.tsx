@@ -112,7 +112,9 @@ const AppLayout = () => {
   return (
     <div
       className={`relative flex bg-canvas dark:bg-night ${
-        isEmployee ? "h-[100dvh] overflow-hidden" : "min-h-[100dvh]"
+        isEmployee
+          ? "min-h-[100dvh] lg:h-[100dvh] lg:overflow-hidden"
+          : "min-h-[100dvh]"
       }`}
     >
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -125,7 +127,7 @@ const AppLayout = () => {
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <header
           className={`z-20 flex h-16 shrink-0 items-center justify-between border-b border-primary-950/[0.08] bg-canvas/80 px-4 backdrop-blur-xl dark:border-night-line dark:bg-night/80 sm:px-6 ${
-            isEmployee ? "" : "sticky top-0"
+            isEmployee ? "sticky top-0 lg:static" : "sticky top-0"
           }`}
         >
           {isEmployee ? (
@@ -204,7 +206,7 @@ const AppLayout = () => {
         <main
           className={
             isEmployee
-              ? "mobile-scroll-region relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-6 pt-5 sm:px-6 lg:px-8"
+              ? "mobile-scroll-region relative flex-1 px-4 pb-8 pt-5 sm:px-6 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:px-8"
               : "relative flex-1 px-4 pb-28 pt-5 sm:px-6 sm:pt-6 lg:px-8 lg:pb-10"
           }
         >

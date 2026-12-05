@@ -1,5 +1,16 @@
 export const extractErrorMessage = (error: any): string => {
-  if (error.response?.data?.message) return error.response.data.message;
+  if (error.response?.data?.message) {
+    const message = error.response.data.message;
+    const requestId = error.response.data.requestId;
+    if (
+      error.response.status >= 500 &&
+      typeof requestId === "string" &&
+      /^[a-zA-Z0-9-]{1,100}$/.test(requestId)
+    ) {
+      return `${message} (Reference ID: ${requestId})`;
+    }
+    return message;
+  }
   if (typeof error.response?.data?.error === "string")
     return error.response.data.error;
   const errs = error.response?.data?.errors;

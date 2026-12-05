@@ -38,6 +38,11 @@ export interface FaceCameraGuidance {
   message: string;
 }
 
+export interface AttendanceSelfieConsent {
+  consented: boolean;
+  consentedAt: string | null;
+}
+
 export const attendanceService = {
   getRecords: async (
     page = 1,
@@ -45,10 +50,12 @@ export const attendanceService = {
     date?: string,
     employeeId?: string,
     includeFaceImages = false,
+    month?: number,
+    year?: number,
   ): Promise<PaginatedResult<AttendanceRecord>> => {
     const payload = (
       await api.get("/api/attendance-records", {
-        params: { page, limit, date, employeeId, includeFaceImages },
+        params: { page, limit, date, employeeId, includeFaceImages, month, year },
       })
     ).data.data;
     const pagination = payload?.pagination;
@@ -61,6 +68,30 @@ export const attendanceService = {
         totalPages: pagination?.totalPages ?? pagination?.pages ?? 0,
       },
     };
+  },
+  getSelfieConsent: async (): Promise<AttendanceSelfieConsent> => {
+    const data = (await api.get("/api/attendance/selfie-consent")).data?.data;
+    if (
+      typeof data?.consented !== "boolean" ||
+      (data.consentedAt !== null && typeof data.consentedAt !== "string")
+    ) {
+      throw new Error("The attendance selfie consent response was invalid.");
+    }
+    return data as AttendanceSelfieConsent;
+  },
+  setSelfieConsent: async (
+    consent: boolean,
+  ): Promise<AttendanceSelfieConsent> => {
+    const data = (
+      await api.post("/api/attendance/selfie-consent", { consent })
+    ).data?.data;
+    if (
+      typeof data?.consented !== "boolean" ||
+      (data.consentedAt !== null && typeof data.consentedAt !== "string")
+    ) {
+      throw new Error("The attendance selfie consent response was invalid.");
+    }
+    return data as AttendanceSelfieConsent;
   },
   getTodayRecord: async (employeeId?: string): Promise<TodayAttendanceData> => {
     const response = (
@@ -185,7 +216,6 @@ export const attendanceService = {
     location?: GeoLocation,
   ): Promise<AttendanceRecord> => {
     const formData = new FormData();
-    formData.append("consent", "true");
     formData.append("selfie", selfie, "attendance-selfie.jpg");
     if (location) {
       formData.append("location", JSON.stringify(location));

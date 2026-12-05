@@ -77,6 +77,8 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
   const [isOpeningCamera, setIsOpeningCamera] = useState(false);
   const [isPunching, setIsPunching] = useState(false);
   const [selfieConsent, setSelfieConsent] = useState(false);
+  const [isUpdatingSelfieConsent, setIsUpdatingSelfieConsent] =
+    useState(false);
   const [locationConsent, setLocationConsent] = useState(false);
   const [isUpdatingLocationConsent, setIsUpdatingLocationConsent] =
     useState(false);
@@ -132,11 +134,14 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
     let isCurrent = true;
     const loadPunchData = async () => {
       setIsLoading(true);
-      const [attendanceResult, employeeResult] =
+      const [attendanceResult, employeeResult, selfieConsentResult] =
         await Promise.allSettled([
           attendanceService.getTodayRecord(employeeId),
           allowFace
             ? employeeService.getById(employeeId)
+            : Promise.resolve(null),
+          allowFace
+            ? attendanceService.getSelfieConsent()
             : Promise.resolve(null),
         ]);
       if (!isCurrent) return;
@@ -154,6 +159,11 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
         setAttendanceMode(employee?.attendanceMode ?? "FACE_ONLY");
       } else {
         setError(extractErrorMessage(employeeResult.reason));
+      }
+      if (selfieConsentResult.status === "fulfilled") {
+        setSelfieConsent(Boolean(selfieConsentResult.value?.consented));
+      } else {
+        setError(extractErrorMessage(selfieConsentResult.reason));
       }
       setIsLoading(false);
     };
@@ -406,6 +416,25 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
     setLocationConsent(consent);
   };
 
+  const handleSelfieConsentChange = async (consent: boolean) => {
+    setIsUpdatingSelfieConsent(true);
+    setError("");
+    try {
+      const result = await attendanceService.setSelfieConsent(consent);
+      setSelfieConsent(result.consented);
+      showToast(
+        result.consented
+          ? "Attendance selfie consent saved for future punches."
+          : "Attendance selfie consent withdrawn.",
+        "info",
+      );
+    } catch (consentError) {
+      setError(extractErrorMessage(consentError));
+    } finally {
+      setIsUpdatingSelfieConsent(false);
+    }
+  };
+
   const isPunchedIn = Boolean(record?.punchInTime);
   const isPunchedOut = Boolean(record?.punchOutTime);
   const punchActionLabel = isPunchedIn ? "Punch out" : "Punch in";
@@ -462,21 +491,41 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
           </p>
         )}
 
-        {allowFace && !isPunchedOut && (
+        {allowFace && !selfieConsent && (
           <label className="flex items-start gap-3 rounded-xl border border-primary-100 bg-white/70 p-3 text-sm leading-5 text-primary-600 dark:border-night-line dark:bg-night-panel/80 dark:text-ink-muted">
             <input
               className="mt-1 h-4 w-4 shrink-0 accent-primary-700 dark:accent-primary-400"
               type="checkbox"
               checked={selfieConsent}
-              onChange={(event) => setSelfieConsent(event.target.checked)}
-              disabled={Boolean(cameraStream) || isAttendanceLocked}
+              onChange={(event) =>
+                void handleSelfieConsentChange(event.target.checked)
+              }
+              disabled={
+                Boolean(cameraStream) ||
+                isUpdatingSelfieConsent ||
+                isAttendanceLocked
+              }
             />
             <span>
-              I consent to capturing and uploading one selfie for attendance.
-              The selfie is stored privately for 90 days and flagged for admin
-              review. Face verification is temporarily disabled.
+              I consent to attendance selfie capture and upload for future
+              punches. This choice is saved to my employee account. Images are
+              stored privately for 90 days and flagged for admin review.
             </span>
           </label>
+        )}
+        {allowFace && selfieConsent && (
+          <div className="flex flex-col gap-3 rounded-xl border border-emerald-100 bg-emerald-50/70 p-3 text-sm text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-200 sm:flex-row sm:items-center sm:justify-between">
+            <span>Attendance selfie consent is saved for future punches.</span>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void handleSelfieConsentChange(false)}
+              isLoading={isUpdatingSelfieConsent}
+              disabled={Boolean(cameraStream) || isAttendanceLocked}
+            >
+              Withdraw consent
+            </Button>
+          </div>
         )}
 
         {!cameraStream && !isPunchedOut && (
@@ -500,7 +549,7 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
                   : "Take selfie to punch in"}
               </Button>
             )}
-            {!allowFace && (
+            {(!allowFace || (isPunchedIn && !selfieConsent)) && (
               <Button
                 variant="outline"
                 className="min-h-12 w-full"
@@ -512,6 +561,12 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
               </Button>
             )}
           </div>
+        )}
+        {allowFace && isPunchedIn && !selfieConsent && !isPunchedOut && (
+          <p className="text-sm text-amber-700 dark:text-amber-300">
+            You withdrew selfie consent. Punch out manually; the entry will be
+            sent for admin approval.
+          </p>
         )}
 
         {allowFace &&

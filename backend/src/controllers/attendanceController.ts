@@ -117,6 +117,20 @@ const addAttendanceFaceImageUrls = async (record) => {
 
 export const listAttendanceRecords = async (req, res) => {
   const { page, limit, offset } = readPagination(req.query);
+  const hasMonth = req.query.month !== undefined;
+  const hasYear = req.query.year !== undefined;
+  if (hasMonth !== hasYear) {
+    throw {
+      statusCode: 400,
+      message: "month and year must be provided together",
+    };
+  }
+  if (hasMonth && req.query.date !== undefined) {
+    throw {
+      statusCode: 400,
+      message: "Choose either a single date or a calendar month",
+    };
+  }
   if (
     req.query.includeFaceImages !== undefined &&
     !["true", "false"].includes(req.query.includeFaceImages)
@@ -155,6 +169,36 @@ export const listAttendanceRecords = async (req, res) => {
     const nextDate = new Date(date);
     nextDate.setDate(nextDate.getDate() + 1);
     Object.assign(filter, { date: { $gte: date, $lt: nextDate } });
+  }
+  if (hasMonth) {
+    const month =
+      typeof req.query.month === "string" && /^\d{1,2}$/.test(req.query.month)
+        ? Number(req.query.month)
+        : NaN;
+    const year =
+      typeof req.query.year === "string" && /^\d{4}$/.test(req.query.year)
+        ? Number(req.query.year)
+        : NaN;
+    const currentYear = getIndiaCalendarDateParts(new Date()).year;
+    if (
+      !Number.isInteger(month) ||
+      month < 1 ||
+      month > 12 ||
+      !Number.isInteger(year) ||
+      year < 2000 ||
+      year > currentYear
+    ) {
+      throw {
+        statusCode: 400,
+        message: "A valid attendance month and year are required",
+      };
+    }
+    Object.assign(filter, {
+      date: {
+        $gte: new Date(year, month - 1, 1),
+        $lt: new Date(year, month, 1),
+      },
+    });
   }
   const projection =
     "_id tenantId employeeId date punchInTime punchOutTime punchInSource punchOutSource punchInSelfieReviewStatus punchOutSelfieReviewStatus stationApprovalStatus status fineAmount overtimeMinutes" +
@@ -210,6 +254,69 @@ export const listAttendanceRecords = async (req, res) => {
         pagination: { page, limit, total, pages: Math.ceil(total / limit) },
       },
     });
+};
+
+export const getAttendanceSelfieConsent = async (req, res) => {
+  if (req.user.role !== "employee" || !req.user.employeeId) {
+    throw {
+      statusCode: 403,
+      message: "Selfie consent is available only to linked employees",
+    };
+  }
+  const employee = await Employee.findOne({
+    _id: req.user.employeeId,
+    tenantId: req.user.tenantId,
+    isActive: true,
+  }).select("_id attendanceSelfieConsentAt");
+  if (!employee) {
+    throw { statusCode: 404, message: "Active employee profile not found" };
+  }
+  res.set("Cache-Control", "private, no-store");
+  res.status(200).json({
+    success: true,
+    data: {
+      consented: Boolean(employee.attendanceSelfieConsentAt),
+      consentedAt: employee.attendanceSelfieConsentAt ?? null,
+    },
+  });
+};
+
+export const updateAttendanceSelfieConsent = async (req, res) => {
+  if (req.user.role !== "employee" || !req.user.employeeId) {
+    throw {
+      statusCode: 403,
+      message: "Selfie consent is available only to linked employees",
+    };
+  }
+  if (typeof req.body?.consent !== "boolean") {
+    throw {
+      statusCode: 400,
+      message: "A valid selfie consent choice is required",
+    };
+  }
+  const update = req.body.consent
+    ? { $set: { attendanceSelfieConsentAt: new Date() } }
+    : { $unset: { attendanceSelfieConsentAt: "" } };
+  const employee = await Employee.findOneAndUpdate(
+    {
+      _id: req.user.employeeId,
+      tenantId: req.user.tenantId,
+      isActive: true,
+    },
+    update,
+    { new: true },
+  ).select("_id attendanceSelfieConsentAt");
+  if (!employee) {
+    throw { statusCode: 404, message: "Active employee profile not found" };
+  }
+  res.set("Cache-Control", "private, no-store");
+  res.status(200).json({
+    success: true,
+    data: {
+      consented: Boolean(employee.attendanceSelfieConsentAt),
+      consentedAt: employee.attendanceSelfieConsentAt ?? null,
+    },
+  });
 };
 
 export const getTodayAttendanceRecord = async (req, res) => {
@@ -643,12 +750,6 @@ export const punchWithSelfie = async (req, res) => {
       message: "Selfie attendance is only available to a linked employee",
     };
   }
-  if (req.body?.consent !== true && req.body?.consent !== "true") {
-    throw {
-      statusCode: 400,
-      message: "Consent is required to upload a punch selfie",
-    };
-  }
   const image = req.file;
   if (
     !image ||
@@ -668,9 +769,15 @@ export const punchWithSelfie = async (req, res) => {
     _id: employeeId,
     tenantId: req.user.tenantId,
     isActive: true,
-  }).select("attendanceMode");
+  }).select("attendanceMode attendanceSelfieConsentAt");
   if (!employee) {
     throw { statusCode: 404, message: "Active employee not found" };
+  }
+  if (!employee.attendanceSelfieConsentAt) {
+    throw {
+      statusCode: 403,
+      message: "Record one-time selfie attendance consent before punching",
+    };
   }
 
   let location;
