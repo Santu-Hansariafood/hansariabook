@@ -549,7 +549,7 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
                   : "Take selfie to punch in"}
               </Button>
             )}
-            {(!allowFace || (isPunchedIn && !selfieConsent)) && (
+            {!allowFace && (
               <Button
                 variant="outline"
                 className="min-h-12 w-full"
@@ -564,8 +564,8 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
         )}
         {allowFace && isPunchedIn && !selfieConsent && !isPunchedOut && (
           <p className="text-sm text-amber-700 dark:text-amber-300">
-            You withdrew selfie consent. Punch out manually; the entry will be
-            sent for admin approval.
+            You withdrew selfie consent. Give consent again to punch out with a
+            selfie.
           </p>
         )}
 
