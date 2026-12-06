@@ -17,6 +17,7 @@ import type {
   AttendanceMode,
   AttendanceRecord,
   GeoLocation,
+  TodayAttendanceData,
 } from "../../types";
 
 const getAttendanceSignature = (record: AttendanceRecord | null) =>
@@ -72,6 +73,8 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
   const attendanceRefreshInProgressRef = useRef(false);
   const [record, setRecord] = useState<AttendanceRecord | null>(null);
   const [isAttendanceLocked, setIsAttendanceLocked] = useState(false);
+  const [nonWorkingDay, setNonWorkingDay] =
+    useState<TodayAttendanceData["nonWorkingDay"]>(null);
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isOpeningCamera, setIsOpeningCamera] = useState(false);
@@ -109,6 +112,7 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
       const currentRecord = attendance.record;
       if (punchInProgressRef.current) return;
       setIsAttendanceLocked(attendance.attendanceLocked);
+      setNonWorkingDay(attendance.nonWorkingDay);
       const signature = getAttendanceSignature(currentRecord);
       const hasChanged = signature !== attendanceSignatureRef.current;
       attendanceSignatureRef.current = signature;
@@ -149,6 +153,7 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
         const { record: currentRecord, attendanceLocked } =
           attendanceResult.value;
         setIsAttendanceLocked(attendanceLocked);
+        setNonWorkingDay(attendanceResult.value.nonWorkingDay);
         attendanceSignatureRef.current =
           getAttendanceSignature(currentRecord);
         setRecord(currentRecord);
@@ -187,14 +192,15 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
   );
 
   useEffect(() => {
-    if (isAttendanceLocked) stopCamera();
-  }, [isAttendanceLocked, stopCamera]);
+    if (isAttendanceLocked || nonWorkingDay) stopCamera();
+  }, [isAttendanceLocked, nonWorkingDay, stopCamera]);
 
   const performManualPunch = async () => {
     if (
       punchInProgressRef.current ||
       record?.punchOutTime ||
-      isAttendanceLocked
+      isAttendanceLocked ||
+      nonWorkingDay
     ) {
       return;
     }
@@ -246,7 +252,11 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
   };
 
   const startCamera = async () => {
-    if (cameraStartInProgressRef.current || isAttendanceLocked) return;
+    if (
+      cameraStartInProgressRef.current ||
+      isAttendanceLocked ||
+      nonWorkingDay
+    ) return;
     cameraStartInProgressRef.current = true;
     setIsOpeningCamera(true);
     try {
@@ -490,6 +500,16 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
             unavailable.
           </p>
         )}
+        {nonWorkingDay && (
+          <p
+            className="rounded-xl bg-secondary-50 px-4 py-3 text-sm font-semibold text-secondary-800 dark:bg-secondary-500/10 dark:text-secondary-200"
+            role="status"
+          >
+            {nonWorkingDay.type === "HOLIDAY"
+              ? `${nonWorkingDay.name} is a holiday. Punch in and punch out are not allowed.`
+              : "Sunday is a holiday. Punch in and punch out are not allowed."}
+          </p>
+        )}
 
         {allowFace && !selfieConsent && (
           <label className="flex items-start gap-3 rounded-xl border border-primary-100 bg-white/70 p-3 text-sm leading-5 text-primary-600 dark:border-night-line dark:bg-night-panel/80 dark:text-ink-muted">
@@ -503,7 +523,8 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
               disabled={
                 Boolean(cameraStream) ||
                 isUpdatingSelfieConsent ||
-                isAttendanceLocked
+                isAttendanceLocked ||
+                Boolean(nonWorkingDay)
               }
             />
             <span>
@@ -521,7 +542,11 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
               variant="outline"
               onClick={() => void handleSelfieConsentChange(false)}
               isLoading={isUpdatingSelfieConsent}
-              disabled={Boolean(cameraStream) || isAttendanceLocked}
+              disabled={
+                Boolean(cameraStream) ||
+                isAttendanceLocked ||
+                Boolean(nonWorkingDay)
+              }
             >
               Withdraw consent
             </Button>
@@ -539,6 +564,7 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
                   isOpeningCamera ||
                   isPunching ||
                   isAttendanceLocked ||
+                  nonWorkingDay !== null ||
                   !attendanceMode ||
                   !selfieConsent
                 }
@@ -555,7 +581,12 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
                 className="min-h-12 w-full"
                 onClick={() => void performManualPunch()}
                 isLoading={isPunching}
-                disabled={isLoading || isPunching || isAttendanceLocked}
+                disabled={
+                  isLoading ||
+                  isPunching ||
+                  isAttendanceLocked ||
+                  Boolean(nonWorkingDay)
+                }
               >
                 {isPunchedIn ? "Punch out manually" : "Punch in manually"}
               </Button>
@@ -583,7 +614,8 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
                 disabled={
                   Boolean(cameraStream) ||
                   isUpdatingLocationConsent ||
-                  isAttendanceLocked
+                  isAttendanceLocked ||
+                  Boolean(nonWorkingDay)
                 }
               />
               <span>

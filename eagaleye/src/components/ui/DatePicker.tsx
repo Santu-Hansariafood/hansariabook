@@ -95,6 +95,12 @@ const formatDayMonth = (value: string) => {
   );
 };
 
+const isSunday = (value: string) => {
+  const parsed = parseISO(value);
+  if (!parsed) return false;
+  return new Date(parsed.year, parsed.month, parsed.day).getDay() === 0;
+};
+
 const DatePicker = ({
   id,
   label,
@@ -336,6 +342,7 @@ const DatePicker = ({
                 const iso = toISO(viewYear, viewMonth, day);
                 const holidayName = holidayMap.get(iso);
                 const isHoliday = holidayName !== undefined;
+                const isSundayDate = isSunday(iso);
                 const isSelected = value === iso;
                 const isToday = iso === today;
                 const isDisabled = isDisabledDay(iso);
@@ -349,14 +356,18 @@ const DatePicker = ({
                     title={
                       isHoliday
                         ? `${holidayName || "Holiday"}${isBlockedHoliday ? " · already added" : ""}`
-                        : undefined
+                        : isSundayDate
+                          ? "Sunday"
+                          : undefined
                     }
                     aria-label={`${day} ${MONTHS[viewMonth]} ${viewYear}${
                       isHoliday
                         ? `, holiday${holidayName ? `: ${holidayName}` : ""}${
                             isBlockedHoliday ? ", already added" : ""
                           }`
-                        : ""
+                        : isSundayDate
+                          ? ", Sunday"
+                          : ""
                     }`}
                     aria-current={isSelected ? "date" : undefined}
                     className={clsx(
@@ -380,6 +391,10 @@ const DatePicker = ({
                         isToday &&
                         !isDisabled &&
                         "ring-1 ring-inset ring-secondary-400",
+                      isSundayDate &&
+                        !isSelected &&
+                        !isHoliday &&
+                        "bg-rose-50 font-semibold text-rose-700 dark:bg-rose-950/30 dark:text-rose-300",
                     )}
                   >
                     {day}

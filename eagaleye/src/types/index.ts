@@ -186,6 +186,10 @@ export interface AttendanceRecord {
 export interface TodayAttendanceData {
   record: AttendanceRecord | null;
   attendanceLocked: boolean;
+  nonWorkingDay: {
+    type: "SUNDAY" | "HOLIDAY";
+    name: string;
+  } | null;
 }
 
 export interface OvertimeTimesheetEntry {

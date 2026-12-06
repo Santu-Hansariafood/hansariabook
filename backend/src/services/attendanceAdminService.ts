@@ -12,6 +12,7 @@ import {
 import { recalculateMonthlySaturdayOvertime } from "./attendanceOvertimeService";
 import { isValidDateOnly } from "../utils/holidayValidation";
 import { assertAttendancePeriodIsEditable } from "./attendanceLockService";
+import { assertPunchAllowed } from "../utils/nonWorkingDay";
 
 export const updateAttendanceRecord = async (
   tenantId,
@@ -97,6 +98,7 @@ export const saveStationAttendanceEntry = async (
   updatedBy,
 ) => {
   const { date } = readStationDateRange(dateValue);
+  await assertPunchAllowed(tenantId, date);
   await assertAttendancePeriodIsEditable(
     tenantId,
     date,

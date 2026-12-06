@@ -33,6 +33,7 @@ import {
   assertAttendancePeriodIsEditable,
   isAttendancePeriodLocked,
 } from "../services/attendanceLockService";
+import { getNonWorkingDay } from "../utils/nonWorkingDay";
 
 const readLocation = (value) => {
   let location = value;
@@ -338,10 +339,11 @@ export const getTodayAttendanceRecord = async (req, res) => {
     };
   }
   assertEmployeeAccess(req.user, employeeId);
+  const today = getIndiaBusinessDate();
   const record = await AttendanceRecord.findOne({
     tenantId: req.user.tenantId,
     employeeId,
-    date: getIndiaBusinessDate(),
+    date: today,
   })
     .select(
       "date punchInTime punchOutTime status lateMinutes overtimeMinutes fineAmount locationTrackingConsentAt stationApprovalStatus",
@@ -349,12 +351,18 @@ export const getTodayAttendanceRecord = async (req, res) => {
     .lean();
   const attendanceLocked = await isAttendancePeriodLocked(
     req.user.tenantId,
-    getIndiaBusinessDate(),
+    today,
   );
+  const nonWorkingDay = await getNonWorkingDay(req.user.tenantId, today);
   res.set("Cache-Control", "private, no-store");
   res
     .status(200)
-    .json({ success: true, data: record, attendanceLocked });
+    .json({
+      success: true,
+      data: record,
+      attendanceLocked,
+      nonWorkingDay,
+    });
 };
 
 export const getAttendanceRecord = async (req, res) => {

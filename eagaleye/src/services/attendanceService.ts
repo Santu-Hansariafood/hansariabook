@@ -100,9 +100,15 @@ export const attendanceService = {
     if (typeof response?.attendanceLocked !== "boolean") {
       throw new Error("The attendance lock status response was invalid.");
     }
+    const nonWorkingDay =
+      response.nonWorkingDay?.type === "SUNDAY" ||
+      response.nonWorkingDay?.type === "HOLIDAY"
+        ? (response.nonWorkingDay as TodayAttendanceData["nonWorkingDay"])
+        : null;
     return {
       record: (response.data ?? null) as AttendanceRecord | null,
       attendanceLocked: response.attendanceLocked,
+      nonWorkingDay,
     };
   },
   update: async (

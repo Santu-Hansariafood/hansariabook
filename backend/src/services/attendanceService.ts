@@ -16,6 +16,7 @@ import {
 } from "../utils/attendanceCalculations";
 import { assertAttendancePeriodIsEditable } from "./attendanceLockService";
 import { recalculateMonthlySaturdayOvertime } from "./attendanceOvertimeService";
+import { assertPunchAllowed } from "../utils/nonWorkingDay";
 
 const startOfDay = (d) => {
   if (!d) return getIndiaBusinessDate();
@@ -44,6 +45,7 @@ export const punchIn = async (
   const now = new Date();
   const today = getIndiaBusinessDate(now);
   await assertAttendancePeriodIsEditable(tenantId, today, "Punches");
+  await assertPunchAllowed(tenantId, today);
   const existing = await AttendanceRecord.findOne({
     tenantId,
     employeeId,
@@ -177,6 +179,7 @@ export const punchOut = async (
 ) => {
   const today = getIndiaBusinessDate();
   await assertAttendancePeriodIsEditable(tenantId, today, "Punches");
+  await assertPunchAllowed(tenantId, today);
   const record = await AttendanceRecord.findOne({
     tenantId,
     employeeId,
