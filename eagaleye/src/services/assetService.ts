@@ -11,7 +11,10 @@ export interface AssetEmployee {
 export interface AssetItem {
   _id: string;
   assetName: string;
+  modelNumber?: string;
+  companyName?: string;
   category: string;
+  imeiNumber?: string;
   assetTag: string;
   status: "AVAILABLE" | "ASSIGNED" | "RETIRED";
   employeeId?: string | AssetEmployee;
@@ -31,8 +34,15 @@ export interface AssetEmailPreview {
 export interface AvailableAssetStock {
   assetKey: string;
   assetName: string;
+  modelNumber?: string;
+  companyName?: string;
   category: string;
   available: number;
+  units: Array<{
+    _id: string;
+    assetTag: string;
+    imeiNumber?: string;
+  }>;
 }
 
 export interface AssetRequest {
@@ -132,8 +142,11 @@ export const assetService = {
   },
   addStock: async (input: {
     assetName: string;
+    modelNumber: string;
+    companyName: string;
     category: string;
     quantity: number;
+    imeiNumbers: string[];
   }): Promise<{ added: number }> => {
     return (await api.post("/api/assets/stock", input)).data.data as {
       added: number;
@@ -141,7 +154,13 @@ export const assetService = {
   },
   updateStockItem: async (
     id: string,
-    input: { assetName: string; category: string },
+    input: {
+      assetName: string;
+      modelNumber: string;
+      companyName: string;
+      category: string;
+      imeiNumber: string;
+    },
   ): Promise<AssetItem> => {
     return (await api.patch(`/api/assets/${id}`, input)).data.data as AssetItem;
   },
@@ -156,8 +175,7 @@ export const assetService = {
       .emailPreview as AssetEmailPreview;
   },
   assign: async (input: {
-    assetName: string;
-    category: string;
+    assetId: string;
     employeeId: string;
   }): Promise<{
     asset: AssetItem;

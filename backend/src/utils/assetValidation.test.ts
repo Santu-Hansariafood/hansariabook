@@ -16,32 +16,134 @@ test("validates stock name, category, and positive quantity", () => {
   assert.deepEqual(
     readAssetStockInput({
       assetName: " Laptop ",
+      modelNumber: " X1 ",
+      companyName: " Acme ",
       category: " Electronics ",
       quantity: "3",
+      imeiNumbers: ["1001", "1002", "1003"],
     }),
-    { assetName: "Laptop", category: "Electronics", quantity: 3 },
+    {
+      assetName: "Laptop",
+      modelNumber: "X1",
+      companyName: "Acme",
+      category: "Electronics",
+      imeiNumbers: ["1001", "1002", "1003"],
+      quantity: 3,
+    },
   );
   throwsWithMessage(
-    () => readAssetStockInput({ assetName: "Laptop", category: "IT", quantity: 0 }),
+    () =>
+      readAssetStockInput({
+        assetName: "Laptop",
+        modelNumber: "X1",
+        companyName: "Acme",
+        category: "IT",
+        quantity: 0,
+        imeiNumbers: [],
+      }),
     "Quantity must be a whole number",
   );
   throwsWithMessage(
-    () => readAssetStockInput({ assetName: "Laptop", category: "IT", quantity: 501 }),
+    () =>
+      readAssetStockInput({
+        assetName: "Laptop",
+        modelNumber: "X1",
+        companyName: "Acme",
+        category: "IT",
+        quantity: 501,
+        imeiNumbers: [],
+      }),
     "Quantity must be a whole number",
+  );
+  throwsWithMessage(
+    () =>
+      readAssetStockInput({
+        assetName: "Laptop",
+        modelNumber: "X1",
+        companyName: "Acme",
+        category: "IT",
+        quantity: 2,
+        imeiNumbers: ["1001"],
+      }),
+    "one IMEI number for each stock unit",
+  );
+  throwsWithMessage(
+    () =>
+      readAssetStockInput({
+        assetName: "Laptop",
+        modelNumber: "X1",
+        companyName: "Acme",
+        category: "IT",
+        quantity: 2,
+        imeiNumbers: ["1001", "1001"],
+      }),
+    "unique IMEI number",
+  );
+});
+
+test("requires model, company, and a distinct IMEI for each stock unit", () => {
+  throwsWithMessage(
+    () =>
+      readAssetStockInput({
+        assetName: "Laptop",
+        category: "IT",
+        quantity: 1,
+        imeiNumbers: ["1001"],
+      }),
+    "Model number is required",
+  );
+  throwsWithMessage(
+    () =>
+      readAssetStockInput({
+        assetName: "Laptop",
+        modelNumber: "X1",
+        category: "IT",
+        quantity: 1,
+        imeiNumbers: ["1001"],
+      }),
+    "Company name is required",
+  );
+  throwsWithMessage(
+    () =>
+      readAssetStockInput({
+        assetName: "Laptop",
+        modelNumber: "X1",
+        companyName: "Acme",
+        category: "IT",
+        quantity: 1,
+        imeiNumbers: [],
+      }),
+    "one IMEI number for each stock unit",
   );
 });
 
 test("validates asset updates and refreshes the normalized asset key", () => {
   assert.deepEqual(
-    readAssetUpdateInput({ assetName: " Laptop Pro ", category: " IT " }),
+    readAssetUpdateInput({
+      assetName: " Laptop Pro ",
+      modelNumber: " X1 ",
+      companyName: " Acme ",
+      category: " IT ",
+      imeiNumber: " 1001 ",
+    }),
     {
       assetName: "Laptop Pro",
       assetKey: "laptop pro",
+      modelNumber: "X1",
+      companyName: "Acme",
       category: "IT",
+      imeiNumber: "1001",
     },
   );
   throwsWithMessage(
-    () => readAssetUpdateInput({ assetName: "Laptop", category: "" }),
+    () =>
+      readAssetUpdateInput({
+        assetName: "Laptop",
+        modelNumber: "X1",
+        companyName: "Acme",
+        category: "",
+        imeiNumber: "1001",
+      }),
     "Asset category is required",
   );
 });

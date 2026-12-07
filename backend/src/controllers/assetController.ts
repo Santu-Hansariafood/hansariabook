@@ -60,27 +60,36 @@ const createAssignmentEmail = (asset, employee) => ({
   to: employee.email.trim(),
   subject: `Asset assigned: ${asset.assetName}`,
   text: [
-    `Hello ${employee.name},`,
+    `Congratulations, ${employee.name}! You have been issued: ${asset.assetName}.`,
     "",
-    `The following asset has been assigned to you: ${asset.assetName}.`,
+    `Model number: ${asset.modelNumber || "—"}`,
+    `Company name: ${asset.companyName || "—"}`,
+    `Category: ${asset.category}`,
+    `IMEI number: ${asset.imeiNumber || "—"}`,
     `Asset tag: ${asset.assetTag}`,
     `Issue date: ${formatIssueDate(asset.issuedAt)}`,
     "",
-    "Regards,",
-    "HR",
+    "Please reach out to HR if any detail looks incorrect.",
+    "",
+    "Thank you.",
   ].join("\n"),
   html: renderBrandedEmail({
     eyebrow: "Asset assigned",
     heading: asset.assetName,
     preheader: `${asset.assetName} has been assigned to you`,
     bodyHtml: [
-      `<p style="margin:0">Hello ${escapeHtml(employee.name)}, the following asset has been assigned to you.</p>`,
+      `<p style="margin:0">Congratulations, ${escapeHtml(employee.name)}! You have been issued: ${escapeHtml(asset.assetName)}.</p>`,
       renderDetailRows([
         { label: "Asset", value: asset.assetName },
+        { label: "Model number", value: asset.modelNumber || "—" },
+        { label: "Company name", value: asset.companyName || "—" },
+        { label: "Category", value: asset.category },
+        { label: "IMEI number", value: asset.imeiNumber || "—" },
         { label: "Asset tag", value: asset.assetTag },
         { label: "Issue date", value: formatIssueDate(asset.issuedAt) },
       ]),
       `<p style="margin:18px 0 0">Please reach out to HR if any detail looks incorrect.</p>`,
+      `<p style="margin:18px 0 0">Thank you.</p>`,
     ].join(""),
     footerHtml: "Hansaria Book · HR Team",
   }),
@@ -196,6 +205,9 @@ export const getAvailableStock = async (req, res) => {
       $match: {
         tenantId: new mongoose.Types.ObjectId(req.user.tenantId),
         status: "AVAILABLE",
+        modelNumber: { $type: "string", $ne: "" },
+        companyName: { $type: "string", $ne: "" },
+        imeiNumber: { $type: "string", $ne: "" },
       },
     },
     {
@@ -204,8 +216,17 @@ export const getAvailableStock = async (req, res) => {
           assetKey: "$assetKey",
           assetName: "$assetName",
           category: "$category",
+          modelNumber: "$modelNumber",
+          companyName: "$companyName",
         },
         available: { $sum: 1 },
+        units: {
+          $push: {
+            _id: "$_id",
+            assetTag: "$assetTag",
+            imeiNumber: "$imeiNumber",
+          },
+        },
       },
     },
     { $sort: { "_id.assetName": 1, "_id.category": 1 } },
@@ -215,7 +236,10 @@ export const getAvailableStock = async (req, res) => {
         assetKey: "$_id.assetKey",
         assetName: "$_id.assetName",
         category: "$_id.category",
+        modelNumber: "$_id.modelNumber",
+        companyName: "$_id.companyName",
         available: 1,
+        units: 1,
       },
     },
   ]);
@@ -233,15 +257,35 @@ export const getAssetCategories = async (req, res) => {
 };
 
 export const createAssetStock = async (req, res) => {
-  const { assetName, category, quantity } = readAssetStockInput(req.body);
+  const {
+    assetName,
+    modelNumber,
+    companyName,
+    category,
+    imeiNumbers,
+    quantity,
+  } = readAssetStockInput(req.body);
 
   const assetKey = getAssetKey(assetName);
+  const existingStock = await AssetItem.exists({
+    tenantId: req.user.tenantId,
+    assetKey,
+  });
+  if (existingStock) {
+    throw {
+      statusCode: 409,
+      message: "A stock item with this name already exists in your workspace",
+    };
+  }
   const items = await AssetItem.insertMany(
-    Array.from({ length: quantity }, () => ({
+    Array.from({ length: quantity }, (_, index) => ({
       tenantId: req.user.tenantId,
       assetName,
       assetKey,
+      modelNumber,
+      companyName,
       category,
+      imeiNumber: imeiNumbers[index],
       assetTag: `AST-${new mongoose.Types.ObjectId().toString().toUpperCase()}`,
       status: "AVAILABLE",
       createdBy: req.user.userId,
@@ -256,14 +300,54 @@ export const createAssetStock = async (req, res) => {
 
 export const updateAsset = async (req, res) => {
   await assertAssetAssignmentAccess(req, req.params.id);
-  const { assetName, assetKey, category } = readAssetUpdateInput(req.body);
+  const {
+    assetName,
+    assetKey,
+    modelNumber,
+    companyName,
+    category,
+    imeiNumber,
+  } = readAssetUpdateInput(req.body);
+  const currentAsset = await AssetItem.findOne({
+    _id: req.params.id,
+    tenantId: req.user.tenantId,
+    status: { $in: ["AVAILABLE", "ASSIGNED"] },
+  }).select("assetKey");
+  if (!currentAsset) {
+    throw {
+      statusCode: 404,
+      message: "Editable asset not found in this workspace",
+    };
+  }
+  if (currentAsset.assetKey !== assetKey) {
+    const existingStock = await AssetItem.exists({
+      tenantId: req.user.tenantId,
+      assetKey,
+    });
+    if (existingStock) {
+      throw {
+        statusCode: 409,
+        message: "A stock item with this name already exists in your workspace",
+      };
+    }
+  }
   const asset = await AssetItem.findOneAndUpdate(
     {
       _id: req.params.id,
       tenantId: req.user.tenantId,
       status: { $in: ["AVAILABLE", "ASSIGNED"] },
     },
-    { $set: { assetName, assetKey, category, updatedBy: req.user.userId } },
+    {
+      $set: {
+        assetName,
+        assetKey,
+        modelNumber,
+        companyName,
+        category,
+        imeiNumber,
+        updatedBy: req.user.userId,
+      },
+    },
     { new: true, runValidators: true },
   );
   if (!asset) {
@@ -321,24 +405,46 @@ export const retireAssignedAsset = async (req, res) => {
 export const assignAsset = async (req, res) => {
   const employeeId =
     typeof req.body?.employeeId === "string" ? req.body.employeeId : "";
-  const assetName = readAssetName(req.body?.assetName);
-  const category =
-    typeof req.body?.category === "string" ? req.body.category.trim() : "";
+  const assetId =
+    typeof req.body?.assetId === "string" ? req.body.assetId : "";
   if (!employeeId) {
     throw { statusCode: 400, message: "employeeId is required" };
   }
-  if (!category || category.length > 80) {
-    throw { statusCode: 400, message: "A valid asset category is required" };
+  if (!mongoose.Types.ObjectId.isValid(assetId)) {
+    throw { statusCode: 400, message: "Select a valid stock item to assign" };
+  }
+  const selectedAsset = await AssetItem.findOne({
+    _id: assetId,
+    tenantId: req.user.tenantId,
+    status: "AVAILABLE",
+  }).select("modelNumber companyName imeiNumber");
+  if (!selectedAsset) {
+    throw {
+      statusCode: 409,
+      message: "This stock item is no longer available to assign",
+    };
+  }
+  if (
+    !selectedAsset.modelNumber?.trim() ||
+    !selectedAsset.companyName?.trim() ||
+    !selectedAsset.imeiNumber?.trim()
+  ) {
+    throw {
+      statusCode: 409,
+      message: "Complete the required asset details before assigning this stock item",
+    };
   }
   assertEmployeeAccess(req.user, employeeId);
   const employee = await getEmployeeOrThrow(req.user.tenantId, employeeId);
   const issuedAt = new Date();
   const asset = await AssetItem.findOneAndUpdate(
     {
+      _id: assetId,
       tenantId: req.user.tenantId,
-      assetKey: getAssetKey(assetName),
-      category,
       status: "AVAILABLE",
+      modelNumber: { $type: "string", $ne: "" },
+      companyName: { $type: "string", $ne: "" },
+      imeiNumber: { $type: "string", $ne: "" },
     },
     {
       $set: {
@@ -626,6 +732,9 @@ export const reviewAssetRequest = async (req, res) => {
         assetKey: request.assetKey,
         ...(request.category && { category: request.category }),
         status: "AVAILABLE",
+        modelNumber: { $type: "string", $ne: "" },
+        companyName: { $type: "string", $ne: "" },
+        imeiNumber: { $type: "string", $ne: "" },
       },
       {
         $set: {
@@ -642,7 +751,7 @@ export const reviewAssetRequest = async (req, res) => {
     if (!assignedAsset) {
       throw {
         statusCode: 409,
-        message: "No available stock matches this asset request",
+        message: "No available stock item with complete details matches this request",
       };
     }
 

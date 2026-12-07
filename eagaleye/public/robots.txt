@@ -12,6 +12,6 @@ Disallow: /leave/
 Disallow: /payslips
 Disallow: /support
 Disallow: /super-admin
-Disallow: /assets$
+Disallow: /assets
 
 Sitemap: https://hansariabook.in/sitemap.xml

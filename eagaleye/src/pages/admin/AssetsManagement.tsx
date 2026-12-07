@@ -107,9 +107,12 @@ const AssetsManagement = () => {
   const [loadingEmployees, setLoadingEmployees] = useState(isAdmin);
   const [error, setError] = useState("");
   const [assetName, setAssetName] = useState("");
+  const [modelNumber, setModelNumber] = useState("");
+  const [companyName, setCompanyName] = useState("");
   const [categorySelection, setCategorySelection] = useState("");
   const [newCategory, setNewCategory] = useState("");
   const [quantity, setQuantity] = useState("1");
+  const [imeiNumbers, setImeiNumbers] = useState([""]);
   const [selectedEmployee, setSelectedEmployee] = useState("");
   const [selectedStockKey, setSelectedStockKey] = useState("");
   const [requestType, setRequestType] = useState<"NEW" | "REPLACEMENT">("NEW");
@@ -120,13 +123,24 @@ const AssetsManagement = () => {
   const [busyAction, setBusyAction] = useState("");
   const [editingAsset, setEditingAsset] = useState<AssetItem | null>(null);
   const [editAssetName, setEditAssetName] = useState("");
+  const [editModelNumber, setEditModelNumber] = useState("");
+  const [editCompanyName, setEditCompanyName] = useState("");
   const [editAssetCategory, setEditAssetCategory] = useState("");
+  const [editImeiNumber, setEditImeiNumber] = useState("");
   const [emailPreview, setEmailPreview] =
     useState<AssetEmailPreview | null>(null);
   const [isSendingEmail, setIsSendingEmail] = useState(false);
-  const selectedStock = availableStock.find(
-    (item) => getStockOptionValue(item) === selectedStockKey,
-  );
+  const selectedStock = availableStock
+    .flatMap((item) =>
+      item.units.map((unit) => ({
+        ...unit,
+        assetName: item.assetName,
+        modelNumber: item.modelNumber,
+        companyName: item.companyName,
+        category: item.category,
+      })),
+    )
+    .find((item) => item._id === selectedStockKey);
   const requestedStock = availableStock.find(
     (item) => getStockOptionValue(item) === requestedStockKey,
   );
@@ -259,11 +273,16 @@ const AssetsManagement = () => {
     try {
       const result = await assetService.addStock({
         assetName: assetName.trim(),
+        modelNumber: modelNumber.trim(),
+        companyName: companyName.trim(),
         category: selectedCategory,
         quantity: Number(quantity),
+        imeiNumbers: imeiNumbers.map((value) => value.trim()),
       });
       showToast(`${result.added} asset(s) added to stock.`, "success");
       setAssetName("");
+      setModelNumber("");
+      setCompanyName("");
       setCategorySelection("");
       setNewCategory("");
       setAssetCategories((current) =>
@@ -274,6 +293,7 @@ const AssetsManagement = () => {
             ),
       );
       setQuantity("1");
+      setImeiNumbers([""]);
       setStockPage(1);
       setRefreshKey((current) => current + 1);
     } catch (saveError) {
@@ -293,8 +313,7 @@ const AssetsManagement = () => {
     setError("");
     try {
       const result = await assetService.assign({
-        assetName: selectedStock.assetName,
-        category: selectedStock.category,
+        assetId: selectedStock._id,
         employeeId: selectedEmployee,
       });
       showToast(result.message, "success");
@@ -388,7 +407,10 @@ const AssetsManagement = () => {
   const startEditingAsset = (asset: AssetItem) => {
     setEditingAsset(asset);
     setEditAssetName(asset.assetName);
+    setEditModelNumber(asset.modelNumber ?? "");
+    setEditCompanyName(asset.companyName ?? "");
     setEditAssetCategory(asset.category);
+    setEditImeiNumber(asset.imeiNumber ?? "");
     setError("");
   };
 
@@ -400,7 +422,10 @@ const AssetsManagement = () => {
     try {
       await assetService.updateStockItem(editingAsset._id, {
         assetName: editAssetName.trim(),
+        modelNumber: editModelNumber.trim(),
+        companyName: editCompanyName.trim(),
         category: editAssetCategory.trim(),
+        imeiNumber: editImeiNumber.trim(),
       });
       showToast("Asset details updated.", "success");
       setEditingAsset(null);
@@ -474,7 +499,22 @@ const AssetsManagement = () => {
         </span>
       ),
     },
+    {
+      id: "modelNumber",
+      header: "Model number",
+      render: (item) => item.modelNumber || "—",
+    },
+    {
+      id: "companyName",
+      header: "Company name",
+      render: (item) => item.companyName || "—",
+    },
     { id: "category", header: "Category", render: (item) => item.category },
+    {
+      id: "imeiNumber",
+      header: "IMEI number",
+      render: (item) => item.imeiNumber || "—",
+    },
     {
       id: "status",
       header: "Status",
@@ -663,10 +703,25 @@ const AssetsManagement = () => {
   const myAssetColumns: DataTableColumn<AssetItem>[] = [
     { id: "name", header: "Asset", render: (item) => item.assetName },
     { id: "tag", header: "Asset tag", render: (item) => item.assetTag },
+    {
+      id: "modelNumber",
+      header: "Model number",
+      render: (item) => item.modelNumber || "—",
+    },
+    {
+      id: "companyName",
+      header: "Company name",
+      render: (item) => item.companyName || "—",
+    },
     { id: "category", header: "Category", render: (item) => item.category },
     {
+      id: "imeiNumber",
+      header: "IMEI number",
+      render: (item) => item.imeiNumber || "—",
+    },
+    {
       id: "issuedAt",
-      header: "Assigned on",
+      header: "Issue date",
       render: (item) => formatDate(item.issuedAt),
     },
     {
@@ -678,6 +733,16 @@ const AssetsManagement = () => {
 
   const availableAssetColumns: DataTableColumn<AvailableAssetStock>[] = [
     { id: "asset", header: "Asset", render: (item) => item.assetName },
+    {
+      id: "modelNumber",
+      header: "Model number",
+      render: (item) => item.modelNumber || "—",
+    },
+    {
+      id: "companyName",
+      header: "Company name",
+      render: (item) => item.companyName || "—",
+    },
     { id: "category", header: "Category", render: (item) => item.category },
     {
       id: "available",
@@ -768,8 +833,25 @@ const AssetsManagement = () => {
                   <InputField
                     id="asset-name"
                     label="Asset name"
+                    placeholder="Use a unique stock name"
                     value={assetName}
                     onChange={(event) => setAssetName(event.target.value)}
+                    maxLength={120}
+                    required
+                  />
+                  <InputField
+                    id="asset-model-number"
+                    label="Model number"
+                    value={modelNumber}
+                    onChange={(event) => setModelNumber(event.target.value)}
+                    maxLength={80}
+                    required
+                  />
+                  <InputField
+                    id="asset-company-name"
+                    label="Company name"
+                    value={companyName}
+                    onChange={(event) => setCompanyName(event.target.value)}
                     maxLength={120}
                     required
                   />
@@ -812,7 +894,23 @@ const AssetsManagement = () => {
                     min={1}
                     max={500}
                     value={quantity}
-                    onChange={(event) => setQuantity(event.target.value)}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setQuantity(value);
+                      const count = Number(value);
+                      if (
+                        Number.isSafeInteger(count) &&
+                        count >= 1 &&
+                        count <= 500
+                      ) {
+                        setImeiNumbers((current) =>
+                          Array.from(
+                            { length: count },
+                            (_, index) => current[index] ?? "",
+                          ),
+                        );
+                      }
+                    }}
                     wrapperClassName="w-40"
                     required
                   />
@@ -820,6 +918,27 @@ const AssetsManagement = () => {
                     <Plus className="h-4 w-4" aria-hidden="true" />
                     Add to stock
                   </Button>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {imeiNumbers.map((imeiNumber, index) => (
+                    <InputField
+                      key={index}
+                      id={`asset-imei-${index + 1}`}
+                      label={`IMEI number · Unit ${index + 1}`}
+                      value={imeiNumber}
+                      onChange={(event) =>
+                        setImeiNumbers((current) =>
+                          current.map((value, itemIndex) =>
+                            itemIndex === index
+                              ? event.target.value
+                              : value,
+                          ),
+                        )
+                      }
+                      maxLength={40}
+                      required
+                    />
+                  ))}
                 </div>
               </form>
             </Card>
@@ -847,12 +966,11 @@ const AssetsManagement = () => {
                 >
                   <option value="">Select asset stock</option>
                   {availableStock.map((item) => (
-                    <option
-                      key={getStockOptionValue(item)}
-                      value={getStockOptionValue(item)}
-                    >
-                      {item.assetName} · {item.category} ({item.available} available)
-                    </option>
+                    item.units.map((unit) => (
+                      <option key={unit._id} value={unit._id}>
+                        {item.assetName} · {item.modelNumber} · {item.companyName} · {item.category} · IMEI {unit.imeiNumber} · {unit.assetTag}
+                      </option>
+                    ))
                   ))}
                 </SelectField>
                 <SelectField
@@ -906,7 +1024,7 @@ const AssetsManagement = () => {
                 </Button>
               </div>
               <form
-                className="grid gap-4 sm:grid-cols-[1fr_1fr_auto]"
+                className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
                 onSubmit={(event) => void saveAssetEdit(event)}
               >
                 <InputField
@@ -918,11 +1036,35 @@ const AssetsManagement = () => {
                   required
                 />
                 <InputField
+                  id="edit-asset-model-number"
+                  label="Model number"
+                  value={editModelNumber}
+                  onChange={(event) => setEditModelNumber(event.target.value)}
+                  maxLength={80}
+                  required
+                />
+                <InputField
+                  id="edit-asset-company-name"
+                  label="Company name"
+                  value={editCompanyName}
+                  onChange={(event) => setEditCompanyName(event.target.value)}
+                  maxLength={120}
+                  required
+                />
+                <InputField
                   id="edit-asset-category"
                   label="Category"
                   value={editAssetCategory}
                   onChange={(event) => setEditAssetCategory(event.target.value)}
                   maxLength={80}
+                  required
+                />
+                <InputField
+                  id="edit-asset-imei-number"
+                  label="IMEI number"
+                  value={editImeiNumber}
+                  onChange={(event) => setEditImeiNumber(event.target.value)}
+                  maxLength={40}
                   required
                 />
                 <div className="flex items-end gap-2">
@@ -959,7 +1101,7 @@ const AssetsManagement = () => {
               rowKey={(item) => item._id}
               loading={loadingStock}
               emptyMessage="No assets in stock yet. Add stock above to get started."
-              minWidthClassName="min-w-[1100px]"
+              minWidthClassName="min-w-[1400px]"
               pagination={{
                 page: stockPagination.page,
                 pageSize: stockPagination.limit,
@@ -1033,6 +1175,7 @@ const AssetsManagement = () => {
               rowKey={(item) => item._id}
               loading={loadingStock}
               emptyMessage="No assets are currently assigned to you."
+              minWidthClassName="min-w-[1200px]"
               pagination={{
                 page: myAssetPagination.page,
                 pageSize: myAssetPagination.limit,

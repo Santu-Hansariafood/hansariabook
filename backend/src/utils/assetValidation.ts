@@ -3,6 +3,21 @@ const readObject = (value: unknown) =>
     ? (value as Record<string, unknown>)
     : {};
 
+const readRequiredAssetField = (
+  value: unknown,
+  label: string,
+  maxLength: number,
+) => {
+  const field = typeof value === "string" ? value.trim() : "";
+  if (!field || field.length > maxLength) {
+    throw {
+      statusCode: 400,
+      message: `${label} is required and must be ${maxLength} characters or fewer`,
+    };
+  }
+  return field;
+};
+
 export const readAssetName = (value: unknown) => {
   const assetName = typeof value === "string" ? value.trim() : "";
   if (!assetName || assetName.length > 120) {
@@ -17,10 +32,23 @@ export const readAssetName = (value: unknown) => {
 export const readAssetStockInput = (value: unknown) => {
   const body = readObject(value);
   const assetName = readAssetName(body.assetName);
+  const modelNumber = readRequiredAssetField(body.modelNumber, "Model number", 80);
+  const companyName = readRequiredAssetField(body.companyName, "Company name", 120);
   const category =
     typeof body.category === "string" ? body.category.trim() : "";
+  const imeiNumbers = Array.isArray(body.imeiNumbers)
+    ? body.imeiNumbers.map((value) =>
+        readRequiredAssetField(value, "IMEI number", 40),
+      )
+    : [];
   const quantity = Number(body.quantity);
 
+  if (new Set(imeiNumbers).size !== imeiNumbers.length) {
+    throw {
+      statusCode: 400,
+      message: "Each stock unit must have a unique IMEI number",
+    };
+  }
   if (!category || category.length > 80) {
     throw {
       statusCode: 400,
@@ -33,12 +61,21 @@ export const readAssetStockInput = (value: unknown) => {
       message: "Quantity must be a whole number between 1 and 500",
     };
   }
-  return { assetName, category, quantity };
+  if (imeiNumbers.length !== quantity) {
+    throw {
+      statusCode: 400,
+      message: "Enter one IMEI number for each stock unit",
+    };
+  }
+  return { assetName, modelNumber, companyName, category, imeiNumbers, quantity };
 };
 
 export const readAssetUpdateInput = (value: unknown) => {
   const body = readObject(value);
   const assetName = readAssetName(body.assetName);
+  const modelNumber = readRequiredAssetField(body.modelNumber, "Model number", 80);
+  const companyName = readRequiredAssetField(body.companyName, "Company name", 120);
+  const imeiNumber = readRequiredAssetField(body.imeiNumber, "IMEI number", 40);
   const category =
     typeof body.category === "string" ? body.category.trim() : "";
   if (!category || category.length > 80) {
@@ -47,7 +84,14 @@ export const readAssetUpdateInput = (value: unknown) => {
       message: "Asset category is required and must be 80 characters or fewer",
     };
   }
-  return { assetName, assetKey: assetName.toLocaleLowerCase("en"), category };
+  return {
+    assetName,
+    assetKey: assetName.toLocaleLowerCase("en"),
+    modelNumber,
+    companyName,
+    category,
+    imeiNumber,
+  };
 };
 
 export const readAssetRequestInput = (value: unknown) => {

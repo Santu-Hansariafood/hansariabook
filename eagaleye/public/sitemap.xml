@@ -2,5 +2,18 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://hansariabook.in/</loc>
+    <lastmod>2026-12-07</lastmod>
+  </url>
+  <url>
+    <loc>https://hansariabook.in/privacy-policy</loc>
+  </url>
+  <url>
+    <loc>https://hansariabook.in/terms-and-conditions</loc>
+  </url>
+  <url>
+    <loc>https://hansariabook.in/data-deletion-policy</loc>
+  </url>
+  <url>
+    <loc>https://hansariabook.in/employee-exit-policy</loc>
   </url>
 </urlset>
