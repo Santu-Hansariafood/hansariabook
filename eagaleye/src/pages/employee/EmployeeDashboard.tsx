@@ -26,7 +26,7 @@ import { leaveService } from "../../services/leaveService";
 import { payslipService } from "../../services/payslipService";
 import { salaryStructureService } from "../../services/salaryStructureService";
 import { holidayService } from "../../services/holidayService";
-import ShiftReminderControl from "../../components/employee/ShiftReminderControl";
+import { shiftReminderService } from "../../services/shiftReminderService";
 import { extractErrorMessage } from "../../utils/errorHandler";
 import type {
   AttendanceRecord,
@@ -181,6 +181,7 @@ const EmployeeDashboard = () => {
   const [departmentName, setDepartmentName] = useState("");
   const [designationName, setDesignationName] = useState("");
   const [error, setError] = useState("");
+  const [shiftReminderSetupError, setShiftReminderSetupError] = useState("");
   const attendanceSnapshotRef = useRef<string | null>(null);
   const attendanceRefreshInProgress = useRef(false);
 
@@ -190,6 +191,40 @@ const EmployeeDashboard = () => {
     mobileQuery.addEventListener("change", updateViewport);
     return () => mobileQuery.removeEventListener("change", updateViewport);
   }, []);
+
+  useEffect(() => {
+    let isCurrent = true;
+    let isSyncing = false;
+    const syncShiftReminders = async () => {
+      if (
+        !user?.employeeId ||
+        document.visibilityState !== "visible" ||
+        isSyncing
+      ) {
+        return;
+      }
+      isSyncing = true;
+      try {
+        await shiftReminderService.autoEnable();
+        if (isCurrent) setShiftReminderSetupError("");
+      } catch (setupError) {
+        console.error("Unable to activate shift push reminders:", setupError);
+        if (isCurrent) {
+          setShiftReminderSetupError(
+            "Push reminders could not be activated. Shift-start email reminders remain available when email is configured.",
+          );
+        }
+      } finally {
+        isSyncing = false;
+      }
+    };
+    void syncShiftReminders();
+    document.addEventListener("visibilitychange", syncShiftReminders);
+    return () => {
+      isCurrent = false;
+      document.removeEventListener("visibilitychange", syncShiftReminders);
+    };
+  }, [user?.employeeId]);
 
   useEffect(() => {
     let isCurrent = true;
@@ -410,6 +445,12 @@ const EmployeeDashboard = () => {
         )}
       </header>
 
+      {shiftReminderSetupError && (
+        <p className="alert-error" role="status">
+          {shiftReminderSetupError}
+        </p>
+      )}
+
       {loading ? (
         <div className="flex min-h-44 items-center justify-center">
           <Spinner size="lg" />
@@ -425,7 +466,6 @@ const EmployeeDashboard = () => {
         </div>
       ) : (
         <>
-          <ShiftReminderControl />
           {employee && profileRows.length > 0 && (
             <section
               className="surface overflow-hidden p-0 sm:p-6"

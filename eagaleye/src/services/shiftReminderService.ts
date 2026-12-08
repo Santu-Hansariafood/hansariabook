@@ -45,28 +45,21 @@ export const shiftReminderService = {
     "serviceWorker" in navigator &&
     "PushManager" in window &&
     "Notification" in window,
-  isSubscribed: async (): Promise<boolean> => {
-    if (!shiftReminderService.isSupported()) return false;
-    const registration = await navigator.serviceWorker.getRegistration("/");
-    const subscription = await registration?.pushManager.getSubscription();
-    return Boolean(subscription);
-  },
-  enable: async (publicKey: string): Promise<void> => {
-    if (!shiftReminderService.isSupported()) {
-      throw new Error("Push reminders are not supported by this browser.");
+  autoEnable: async (): Promise<boolean> => {
+    if (
+      !shiftReminderService.isSupported() ||
+      Notification.permission !== "granted"
+    ) {
+      return false;
     }
-    const permission =
-      Notification.permission === "default"
-        ? await Notification.requestPermission()
-        : Notification.permission;
-    if (permission !== "granted") {
-      throw new Error(
-        "Allow notifications in your browser settings to receive shift reminders.",
-      );
-    }
+    const config = await shiftReminderService.getConfig();
+    if (!config.enabled || !config.publicKey) return false;
     const registration = await getRegistration();
     let subscription = await registration.pushManager.getSubscription();
-    if (subscription && !isSameApplicationServerKey(subscription, publicKey)) {
+    if (
+      subscription &&
+      !isSameApplicationServerKey(subscription, config.publicKey)
+    ) {
       await api.delete("/api/shift-reminders/subscription", {
         data: { endpoint: subscription.endpoint },
       });
@@ -76,21 +69,12 @@ export const shiftReminderService = {
     if (!subscription) {
       subscription = await registration.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: decodeVapidPublicKey(publicKey),
+        applicationServerKey: decodeVapidPublicKey(config.publicKey),
       });
     }
     await api.post("/api/shift-reminders/subscription", {
       subscription: subscription.toJSON(),
     });
-  },
-  disable: async (): Promise<void> => {
-    if (!shiftReminderService.isSupported()) return;
-    const registration = await navigator.serviceWorker.getRegistration("/");
-    const subscription = await registration?.pushManager.getSubscription();
-    if (!subscription) return;
-    await api.delete("/api/shift-reminders/subscription", {
-      data: { endpoint: subscription.endpoint },
-    });
-    await subscription.unsubscribe();
+    return true;
   },
 };
