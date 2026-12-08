@@ -14,6 +14,7 @@
     "migrate:face-metadata": "tsx src/scripts/migrateFaceMetadataToMongo.ts",
     "migrate:face-templates": "tsx src/scripts/migrateFaceTemplates.ts",
     "purge:legacy-face-images": "tsx src/scripts/purgeLegacyFaceImages.ts",
+    "test:shift-reminders": "tsx --test src/utils/shiftReminderRules.test.ts",
     "test": "tsx --test src/config/environment.test.ts src/controllers/authController.test.ts src/utils/assetValidation.test.ts src/utils/supportTicketValidation.test.ts src/utils/overtimeTimesheetValidation.test.ts src/utils/holidayValidation.test.ts src/utils/businessTime.test.ts src/utils/attendanceCalculations.test.ts src/utils/missedPunchOutRules.test.ts src/utils/requestValidation.test.ts src/utils/attendancePermissions.test.ts src/utils/pagination.test.ts src/utils/hrTenantAssignments.test.ts src/utils/hrEmployeeAccess.test.ts src/utils/html.test.ts src/utils/leaveBalanceRules.test.ts src/services/payslipPdfService.test.ts src/services/employeeLetterService.test.ts src/services/employeeEmailSignatureService.test.ts src/services/employeeRegistrationService.test.ts src/services/employeeAccountService.test.ts src/services/payrollService.test.ts src/services/ifscLookupService.test.ts src/services/faceVerificationRules.test.ts src/services/attendanceService.test.ts src/services/attendanceAdminRules.test.ts src/services/attendanceLockService.test.ts src/services/attendanceImageRetentionService.test.ts src/services/meetingValidation.test.ts src/services/meetingInvitationBranding.test.ts src/services/emailOutboxService.test.ts src/services/upcomingBirthdayService.test.ts src/services/googleCalendarCrypto.test.ts src/services/officePolicyValidation.test.ts src/services/employeeProfilePhotoService.test.ts src/services/spaceByteStorageService.test.ts src/middleware/errorHandler.test.ts src/models/Employee.test.ts src/models/EmployeeFaceProfile.test.ts src/models/AttendanceRecord.test.ts src/models/User.test.ts"
   },
   "keywords": [],
@@ -41,7 +42,8 @@
     "nodemailer": "^10.6.1",
     "pdfkit": "^0.20.2",
     "sharp": "0.34.5",
-    "swagger-ui-express": "^5.0.1"
+    "swagger-ui-express": "^5.0.1",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
@@ -53,6 +55,7 @@
     "@types/nodemailer": "^8.0.2",
     "@types/pdfkit": "^0.17.6",
     "@types/swagger-ui-express": "^4.1.8",
+    "@types/web-push": "^3.6.4",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3"
   }

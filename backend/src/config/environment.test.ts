@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import webPush = require("web-push");
 import { validateEnvironment } from "./environment";
 
 const environmentKeys = [
@@ -31,6 +32,9 @@ const environmentKeys = [
   "GOOGLE_CLIENT_SECRET",
   "GOOGLE_OAUTH_REDIRECT_URI",
   "GOOGLE_TOKEN_ENCRYPTION_KEY",
+  "WEB_PUSH_VAPID_PUBLIC_KEY",
+  "WEB_PUSH_VAPID_PRIVATE_KEY",
+  "WEB_PUSH_VAPID_SUBJECT",
 ];
 
 const withEnvironment = (
@@ -102,6 +106,41 @@ test("validates configured SpaceByte endpoint and bucket settings", () => {
       SPACEBYTE_BUCKET: "hansariabook",
     },
     () => assert.doesNotThrow(validateEnvironment),
+  );
+});
+
+test("requires complete VAPID settings when push reminders are enabled", () => {
+  withEnvironment(
+    { WEB_PUSH_VAPID_PUBLIC_KEY: "public-key" },
+    () => assert.throws(validateEnvironment, /must be configured together/),
+  );
+});
+
+test("validates complete VAPID settings without requiring production credentials", () => {
+  const keys = webPush.generateVAPIDKeys();
+  withEnvironment(
+    {
+      WEB_PUSH_VAPID_PUBLIC_KEY: keys.publicKey,
+      WEB_PUSH_VAPID_PRIVATE_KEY: keys.privateKey,
+      WEB_PUSH_VAPID_SUBJECT: "mailto:push@example.com",
+    },
+    () => assert.doesNotThrow(validateEnvironment),
+  );
+});
+
+test("rejects a malformed VAPID key pair", () => {
+  const keys = webPush.generateVAPIDKeys();
+  withEnvironment(
+    {
+      WEB_PUSH_VAPID_PUBLIC_KEY: keys.publicKey,
+      WEB_PUSH_VAPID_PRIVATE_KEY: "A".repeat(43),
+      WEB_PUSH_VAPID_SUBJECT: "mailto:push@example.com",
+    },
+    () =>
+      assert.throws(
+        validateEnvironment,
+        /matching VAPID key pair/,
+      ),
   );
 });
 

@@ -26,6 +26,7 @@ import { leaveService } from "../../services/leaveService";
 import { payslipService } from "../../services/payslipService";
 import { salaryStructureService } from "../../services/salaryStructureService";
 import { holidayService } from "../../services/holidayService";
+import ShiftReminderControl from "../../components/employee/ShiftReminderControl";
 import { extractErrorMessage } from "../../utils/errorHandler";
 import type {
   AttendanceRecord,
@@ -424,6 +425,7 @@ const EmployeeDashboard = () => {
         </div>
       ) : (
         <>
+          <ShiftReminderControl />
           {employee && profileRows.length > 0 && (
             <section
               className="surface overflow-hidden p-0 sm:p-6"

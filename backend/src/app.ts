@@ -37,6 +37,7 @@ import assetRoutes from "./routes/assetRoutes";
 import supportTicketRoutes from "./routes/supportTicketRoutes";
 import superAdminRoutes from "./routes/superAdminRoutes";
 import calendarRoutes from "./routes/calendarRoutes";
+import shiftReminderRoutes from "./routes/shiftReminderRoutes";
 
 const app = express();
 const allowedOrigins = new Set(getAllowedOrigins());
@@ -131,6 +132,7 @@ app.use("/api/payslip-template", payslipTemplateRoutes);
 app.use("/api/assets", assetRoutes);
 app.use("/api/support-tickets", supportTicketRoutes);
 app.use("/api/calendar", calendarRoutes);
+app.use("/api/shift-reminders", shiftReminderRoutes);
 
 app.use((req, res) => {
   res.status(404).json({

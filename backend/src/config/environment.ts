@@ -1,3 +1,4 @@
+import { createPrivateKey, createPublicKey } from "node:crypto";
 import { validateEmployeePiiEncryptionKey } from "../services/employeeRegistrationService";
 import { validateGoogleCalendarEncryptionKey } from "../services/googleCalendarCrypto";
 import { isValidEmailAddress } from "../utils/employeeFieldValidation";
@@ -55,6 +56,84 @@ export const getTrustProxyHops = () => {
     throw new Error("TRUST_PROXY_HOPS must be between 0 and 10");
   }
   return hops;
+};
+
+const validateWebPushConfiguration = () => {
+  const names = [
+    "WEB_PUSH_VAPID_PUBLIC_KEY",
+    "WEB_PUSH_VAPID_PRIVATE_KEY",
+    "WEB_PUSH_VAPID_SUBJECT",
+  ];
+  const configured = names.filter((name) =>
+    Boolean(process.env[name]?.trim()),
+  );
+  if (configured.length === 0) return;
+  if (configured.length !== names.length) {
+    throw new Error(
+      `${names.join(", ")} must be configured together`,
+    );
+  }
+  if (!/^[A-Za-z0-9_-]{80,90}$/.test(required(names[0]))) {
+    throw new Error("WEB_PUSH_VAPID_PUBLIC_KEY is not a valid VAPID public key");
+  }
+  if (!/^[A-Za-z0-9_-]{40,50}$/.test(required(names[1]))) {
+    throw new Error("WEB_PUSH_VAPID_PRIVATE_KEY is not a valid VAPID private key");
+  }
+  const subject = required(names[2]);
+  if (subject.startsWith("mailto:")) {
+    if (!isValidEmailAddress(subject.slice("mailto:".length))) {
+      throw new Error("WEB_PUSH_VAPID_SUBJECT must be a valid mailto: address or HTTPS URL");
+    }
+  } else {
+    let parsedSubject: URL;
+    try {
+      parsedSubject = new URL(subject);
+    } catch {
+      throw new Error("WEB_PUSH_VAPID_SUBJECT must be a valid mailto: address or HTTPS URL");
+    }
+    if (
+      parsedSubject.protocol !== "https:" ||
+      parsedSubject.username ||
+      parsedSubject.password ||
+      parsedSubject.search ||
+      parsedSubject.hash
+    ) {
+      throw new Error("WEB_PUSH_VAPID_SUBJECT must be a valid mailto: address or HTTPS URL");
+    }
+  }
+  try {
+    const publicKeyBytes = Buffer.from(required(names[0]), "base64url");
+    const privateKeyBytes = Buffer.from(required(names[1]), "base64url");
+    if (
+      publicKeyBytes.length !== 65 ||
+      publicKeyBytes[0] !== 4 ||
+      privateKeyBytes.length !== 32
+    ) {
+      throw new Error("Invalid VAPID key lengths");
+    }
+    const publicX = publicKeyBytes.subarray(1, 33).toString("base64url");
+    const publicY = publicKeyBytes.subarray(33).toString("base64url");
+    const privateKey = createPrivateKey({
+      key: {
+        kty: "EC",
+        crv: "P-256",
+        x: publicX,
+        y: publicY,
+        d: privateKeyBytes.toString("base64url"),
+      },
+      format: "jwk",
+    });
+    const derivedPublicKey = createPublicKey(privateKey).export({
+      format: "jwk",
+    }) as { x?: string; y?: string };
+    if (derivedPublicKey.x !== publicX || derivedPublicKey.y !== publicY) {
+      throw new Error("VAPID public and private keys do not match");
+    }
+  } catch {
+    throw new Error(
+      "WEB_PUSH_VAPID_PUBLIC_KEY and WEB_PUSH_VAPID_PRIVATE_KEY must be a matching VAPID key pair",
+    );
+  }
 };
 
 export const validateEnvironment = () => {
@@ -275,6 +354,8 @@ export const validateEnvironment = () => {
     }
     validateGoogleCalendarEncryptionKey();
   }
+
+  validateWebPushConfiguration();
 
   if (isProduction()) {
     required("MONGODB_URI");

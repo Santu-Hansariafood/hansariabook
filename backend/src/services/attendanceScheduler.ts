@@ -12,6 +12,10 @@ import {
   processPendingEmailOutbox,
 } from "./emailOutboxService";
 import { processMissedPunchOuts } from "./missedPunchOutService";
+import {
+  getShiftReminderConfiguration,
+  processShiftReminders,
+} from "./shiftReminderService";
 
 const reportTimeZone = "Asia/Kolkata";
 const scheduledTasks: ReturnType<typeof cron.schedule>[] = [];
@@ -38,6 +42,30 @@ export const startAttendanceScheduler = () => {
       { timezone: reportTimeZone },
     ),
   );
+
+  const pushRemindersEnabled = getShiftReminderConfiguration().enabled;
+  const shiftReminderEmailsEnabled = isEmailConfigured();
+  if (pushRemindersEnabled || shiftReminderEmailsEnabled) {
+    scheduledTasks.push(
+      cron.schedule(
+        "* * * * *",
+        () => runScheduledJob("shift reminders", processShiftReminders),
+        { timezone: reportTimeZone },
+      ),
+    );
+    console.log(
+      `Shift reminder checks are scheduled (${[
+        pushRemindersEnabled && "push notifications",
+        shiftReminderEmailsEnabled && "punch-in emails",
+      ]
+        .filter(Boolean)
+        .join(" and ")}).`,
+    );
+  } else {
+    console.warn(
+      "Shift reminders are disabled until Web Push or SMTP is configured.",
+    );
+  }
 
   if (isEmailConfigured()) {
     scheduledTasks.push(

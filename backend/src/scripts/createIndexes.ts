@@ -31,6 +31,8 @@ import PayslipTemplate from '../models/PayslipTemplate';
 import SalaryStructure from '../models/SalaryStructure';
 import SupportTicket from '../models/SupportTicket';
 import Shift from '../models/Shift';
+import ShiftReminderDelivery from '../models/ShiftReminderDelivery';
+import ShiftReminderSubscription from '../models/ShiftReminderSubscription';
 import Tenant from '../models/Tenant';
 import User from '../models/User';
 
@@ -65,6 +67,8 @@ const indexedModels = [
   SalaryStructure,
   SupportTicket,
   Shift,
+  ShiftReminderDelivery,
+  ShiftReminderSubscription,
   Tenant,
   User,
 ];

@@ -15,6 +15,7 @@ const emailOutboxSchema = new mongoose.Schema(
         "OFFICE_POLICY",
         "LATE_WARNING",
         "MISSED_PUNCH_OUT_WARNING",
+        "SHIFT_START_WARNING",
         "MEETING_INVITE",
       ],
     },

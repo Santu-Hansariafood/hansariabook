@@ -5,6 +5,7 @@ import Employee from "../models/Employee";
 import OfficePolicy from "../models/OfficePolicy";
 import { getIndiaCalendarMonthRange } from "../utils/businessTime";
 import { renderBrandedEmail } from "../utils/emailLayout";
+import { isValidEmailAddress } from "../utils/employeeFieldValidation";
 import { escapeHtml } from "../utils/html";
 import { sendEmail } from "./emailService";
 import { downloadOfficePolicyPdf } from "./officePolicyPdfService";
@@ -192,6 +193,72 @@ export const enqueueMeetingInvitationEmails = async (
   });
   if (!operations.length) return 0;
   return ignoreDuplicateBulkWrites(operations);
+};
+
+export const buildShiftStartReminderEmail = (
+  employee: { name: string },
+  businessDate: string,
+  shift: { name: string; startTime: string },
+) => {
+  const dateLabel = new Intl.DateTimeFormat("en-IN", {
+    dateStyle: "long",
+    timeZone: "Asia/Kolkata",
+  }).format(new Date(`${businessDate}T12:00:00+05:30`));
+  const message = `Your ${shift.name} shift starts at ${shift.startTime} on ${dateLabel}. Our attendance records do not show a punch-in yet. Please punch in now. If you have already punched in, no further action is needed.`;
+  return {
+    subject: "Reminder: please punch in for your shift",
+    text: `Hello ${employee.name},\n\n${message}\n\nHansaria Book`,
+    html: renderBrandedEmail({
+      eyebrow: "Shift reminder",
+      heading: "Please punch in",
+      preheader: message,
+      bodyHtml: [
+        `<p style="margin:0 0 14px">Hello ${escapeHtml(employee.name)},</p>`,
+        `<p style="margin:0 0 14px">${escapeHtml(message)}</p>`,
+      ].join(""),
+      footerHtml: "Hansaria Book · Attendance",
+    }),
+  };
+};
+
+export const enqueueShiftStartReminderEmail = async (
+  tenantId: string,
+  employee: { _id: unknown; name: string; email: string },
+  businessDate: string,
+  shift: { name: string; startTime: string },
+) => {
+  const recipient = employee.email?.trim();
+  if (!recipient || !isValidEmailAddress(recipient)) {
+    console.warn(
+      `Skipping shift start reminder for employee ${String(employee._id)}: registered email is invalid`,
+    );
+    return false;
+  }
+  const dedupeKey = `shift-start-warning-${businessDate}-${String(employee._id)}`;
+  const message = buildShiftStartReminderEmail(employee, businessDate, shift);
+  return (
+    (await ignoreDuplicateBulkWrites([
+      {
+        updateOne: {
+          filter: { tenantId, dedupeKey },
+          update: {
+            $setOnInsert: {
+              tenantId,
+              employeeId: employee._id,
+              type: "SHIFT_START_WARNING",
+              dedupeKey,
+              recipient: recipient.toLowerCase(),
+              ...message,
+              status: "PENDING",
+              attempts: 0,
+              nextAttemptAt: new Date(),
+            },
+          },
+          upsert: true,
+        },
+      },
+    ])) > 0
+  );
 };
 
 export const enqueueCurrentOfficePolicyEmails = async (
