@@ -2,6 +2,7 @@ import '../config/loadEnvironment';
 import mongoose from 'mongoose';
 import { connectDatabase } from '../config/database';
 import AttendanceRecord from '../models/AttendanceRecord';
+import AttendanceMissedPunchMonth from '../models/AttendanceMissedPunchMonth';
 import AttendanceFaceImageRegistry from '../models/AttendanceFaceImageRegistry';
 import AssetItem from '../models/AssetItem';
 import AssetRequest from '../models/AssetRequest';
@@ -35,6 +36,7 @@ import User from '../models/User';
 
 const indexedModels = [
   AttendanceRecord,
+  AttendanceMissedPunchMonth,
   AttendanceFaceImageRegistry,
   AssetItem,
   AssetRequest,

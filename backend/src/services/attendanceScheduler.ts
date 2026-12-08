@@ -11,6 +11,7 @@ import {
   enqueueLatestOfficePolicyEmails,
   processPendingEmailOutbox,
 } from "./emailOutboxService";
+import { processMissedPunchOuts } from "./missedPunchOutService";
 
 const reportTimeZone = "Asia/Kolkata";
 const scheduledTasks: ReturnType<typeof cron.schedule>[] = [];
@@ -25,6 +26,18 @@ const runScheduledJob = (name: string, job: () => Promise<unknown>) => {
 export const startAttendanceScheduler = () => {
   if (started) return;
   started = true;
+
+  scheduledTasks.push(
+    cron.schedule(
+      "*/15 * * * *",
+      () =>
+        runScheduledJob(
+          "missed punch-out attendance",
+          processMissedPunchOuts,
+        ),
+      { timezone: reportTimeZone },
+    ),
+  );
 
   if (isEmailConfigured()) {
     scheduledTasks.push(
@@ -68,7 +81,7 @@ export const startAttendanceScheduler = () => {
       ),
     );
     console.log(
-      "Attendance reports, birthday emails, office policy notices, and email retries are scheduled.",
+      "Attendance reports, missed-punch checks, birthday emails, office policy notices, and email retries are scheduled.",
     );
   } else {
     console.warn(

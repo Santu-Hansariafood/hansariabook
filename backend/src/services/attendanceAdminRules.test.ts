@@ -4,7 +4,27 @@ import {
   buildAttendanceEditFields,
   buildStationAttendanceFields,
   buildMonthlyAttendanceRows,
+  readAbsentToPresentReason,
 } from "./attendanceAdminRules";
+
+test("only admins can correct absent attendance to present and must provide a reason", () => {
+  assert.equal(
+    readAbsentToPresentReason("ABSENT", "PRESENT", "admin", " Reviewed records "),
+    "Reviewed records",
+  );
+  assert.throws(
+    () => readAbsentToPresentReason("ABSENT", "PRESENT", "hr", "Reviewed"),
+    (error: { statusCode?: number }) => error.statusCode === 403,
+  );
+  assert.throws(
+    () => readAbsentToPresentReason("ABSENT", "PRESENT", "admin", "  "),
+    (error: { statusCode?: number }) => error.statusCode === 400,
+  );
+  assert.equal(
+    readAbsentToPresentReason("IN_PROGRESS", "PRESENT", "hr", ""),
+    "",
+  );
+});
 
 test("admin attendance edits calculate overtime and late minutes from the shift", () => {
   const fields = buildAttendanceEditFields(

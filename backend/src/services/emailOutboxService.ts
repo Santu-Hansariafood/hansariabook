@@ -287,14 +287,14 @@ export const enqueueLateArrivalWarning = async (
         type: "LATE_WARNING",
         dedupeKey,
         recipient: employee.email.trim().toLowerCase(),
-        subject: "Attendance reminder: late arrivals this month",
+        subject: "Warning: late arrivals recorded this month",
         text: `Hello ${employee.name},\n\nOur attendance records show late arrivals on at least two days in ${monthName}. Please check your attendance and assigned shift. If you believe a record is incorrect, contact HR.${policyText}\n\nHansaria Book`,
         html: renderBrandedEmail({
-          eyebrow: "Attendance reminder",
+          eyebrow: "Attendance warning",
           heading: `Late arrivals in ${monthName}`,
           preheader: `Late arrivals recorded in ${monthName}`,
           bodyHtml: [
-            `<p style="margin:0 0 14px">Hello ${escapeHtml(employee.name)}, our attendance records show late arrivals on at least two days in ${escapeHtml(monthName)}.</p>`,
+            `<p style="margin:0 0 14px;color:#b91c1c;font-weight:700">Warning: our attendance records show late arrivals on at least two days in ${escapeHtml(monthName)}.</p>`,
             `<p style="margin:0 0 14px">Please check your attendance and assigned shift. If you believe a record is incorrect, contact HR.</p>`,
             policyHtml,
           ].join(""),

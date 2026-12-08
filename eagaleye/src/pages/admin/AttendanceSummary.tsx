@@ -19,7 +19,12 @@ import {
   X,
 } from "lucide-react";
 import Button from "../../components/ui/Button";
-import { InputField, SelectField } from "../../components/ui/Field";
+import {
+  InputField,
+  SelectField,
+  TextareaField,
+} from "../../components/ui/Field";
+import { useAuth } from "../../context/AuthContext";
 import Spinner from "../../components/ui/Spinner";
 import AttendanceTimeWithPhoto from "../../components/attendance/AttendanceTimeWithPhoto";
 import { useToast } from "../../context/ToastContext";
@@ -83,6 +88,10 @@ const formatCurrency = (amount: number) =>
   });
 const formatDuration = (minutes: number) =>
   `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+const attendanceStatusClass = (status: AttendanceRecord["status"]) =>
+  status === "LATE"
+    ? "rounded-full bg-rose-100 px-2.5 py-1 text-xs font-semibold text-rose-800 dark:bg-rose-950/50 dark:text-rose-200"
+    : "rounded-full bg-primary-100 px-2.5 py-1 text-xs font-medium text-primary-700 dark:bg-night-raised dark:text-ink-soft";
 const attendanceStatuses: AttendanceRecord["status"][] = [
   "IN_PROGRESS",
   "PRESENT",
@@ -97,11 +106,12 @@ const getRecordsSignature = (items: AttendanceRecord[]) =>
   items
     .map(
       (record) =>
-        `${record._id}:${record.punchInTime ?? ""}:${record.punchOutTime ?? ""}:${record.status}:${record.punchInSelfieReviewStatus ?? ""}:${record.punchOutSelfieReviewStatus ?? ""}:${record.stationApprovalStatus ?? ""}`,
+        `${record._id}:${record.punchInTime ?? ""}:${record.punchOutTime ?? ""}:${record.status}:${record.attendanceReason ?? ""}:${record.punchInSelfieReviewStatus ?? ""}:${record.punchOutSelfieReviewStatus ?? ""}:${record.stationApprovalStatus ?? ""}`,
     )
     .join("|");
 
 const AttendanceSummary = () => {
+  const { user } = useAuth();
   const { showToast } = useToast();
   const [date, setDate] = useState(indiaDateValue(new Date()));
   const [employeeFilter, setEmployeeFilter] = useState("");
@@ -137,6 +147,14 @@ const AttendanceSummary = () => {
   const imageUrlsRefreshedAt = useRef(0);
   const attendanceQuery = useRef(`${date}:${page}:${employeeFilter}`);
   attendanceQuery.current = `${date}:${page}:${employeeFilter}`;
+  const editableStatuses = attendanceStatuses.filter(
+    (status) =>
+      !(
+        editingRecord?.status === "ABSENT" &&
+        status === "PRESENT" &&
+        user?.role !== "admin"
+      ),
+  );
 
   useEffect(() => {
     let isCurrent = true;
@@ -327,6 +345,7 @@ const AttendanceSummary = () => {
       punchOutTime: formatTimeInput(record.punchOutTime) || null,
       status: record.status,
       fineAmount: record.fineAmount ?? 0,
+      reason: "",
     });
   };
 
@@ -339,7 +358,14 @@ const AttendanceSummary = () => {
       await attendanceService.update(editingRecord._id, editForm);
       setEditingRecord(null);
       setRefreshKey((current) => current + 1);
-      showToast("Attendance record updated.", "success");
+      showToast(
+        editingRecord.status === "ABSENT" &&
+          editingRecord.missedPunchOutAutoAbsent &&
+          editForm.status === "PRESENT"
+          ? "Attendance corrected and paid leave restored."
+          : "Attendance record updated.",
+        "success",
+      );
     } catch (saveError) {
       setEditError(extractErrorMessage(saveError));
     } finally {
@@ -705,9 +731,16 @@ const AttendanceSummary = () => {
                           </div>
                         </td>
                         <td className="px-5 py-4">
-                          <span className="rounded-full bg-primary-100 px-2.5 py-1 text-xs font-medium text-primary-700 dark:bg-night-raised dark:text-ink-soft">
-                            {record.status.replace("_", " ")}
+                          <span className={attendanceStatusClass(record.status)}>
+                            {record.status === "LATE"
+                              ? "LATE · WARNING"
+                              : record.status.replace("_", " ")}
                           </span>
+                          {record.attendanceReason && (
+                            <span className="mt-1 block max-w-56 text-xs text-primary-500 dark:text-ink-muted">
+                              {record.attendanceReason}
+                            </span>
+                          )}
                           {record.attendanceLocked && (
                             <span className="mt-1 block text-xs font-medium text-amber-700 dark:text-amber-300">
                               Attendance locked
@@ -773,10 +806,17 @@ const AttendanceSummary = () => {
                           {employee?.employeeCode ?? record.employeeId}
                         </p>
                       </div>
-                      <span className="shrink-0 rounded-full bg-primary-100 px-2.5 py-1 text-xs font-medium text-primary-700 dark:bg-night-raised dark:text-ink-soft">
-                        {record.status.replace("_", " ")}
+                      <span className={`shrink-0 ${attendanceStatusClass(record.status)}`}>
+                        {record.status === "LATE"
+                          ? "LATE · WARNING"
+                          : record.status.replace("_", " ")}
                       </span>
                     </div>
+                    {record.attendanceReason && (
+                      <p className="mt-2 text-xs text-primary-500 dark:text-ink-muted">
+                        {record.attendanceReason}
+                      </p>
+                    )}
                     {record.attendanceLocked && (
                       <p className="mt-2 text-xs font-medium text-amber-700 dark:text-amber-300">
                         Attendance locked for payroll
@@ -987,12 +1027,28 @@ const AttendanceSummary = () => {
                     }))
                   }
                 >
-                  {attendanceStatuses.map((status) => (
+                  {editableStatuses.map((status) => (
                     <option key={status} value={status}>
                       {status.replace("_", " ")}
                     </option>
                   ))}
                 </SelectField>
+                {editingRecord.status === "ABSENT" &&
+                  editForm.status === "PRESENT" && (
+                    <TextareaField
+                      label="Reason for correcting absent to present"
+                      value={editForm.reason ?? ""}
+                      onChange={(event) =>
+                        setEditForm((current) => ({
+                          ...current,
+                          reason: event.target.value,
+                        }))
+                      }
+                      maxLength={1000}
+                      rows={3}
+                      required
+                    />
+                  )}
                 <InputField
                   label="Fine amount (INR)"
                   type="number"

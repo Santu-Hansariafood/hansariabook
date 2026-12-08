@@ -65,6 +65,16 @@ const attendanceRecordSchema = new mongoose.Schema(
     overtimeMinutes: { type: Number },
     lateMinutes: { type: Number, default: 0 },
     fineAmount: { type: Number, min: 0, default: 0 },
+    attendanceReason: { type: String, trim: true, maxlength: 1000 },
+    missedPunchOutProcessedAt: { type: Date },
+    missedPunchOutOccurrence: { type: Number, min: 1 },
+    missedPunchOutAutoAbsent: { type: Boolean, default: false },
+    missedPunchOutLeaveBalanceId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "LeaveBalance",
+    },
+    missedPunchOutLeaveDeductedAt: { type: Date },
+    missedPunchOutLeaveReversedAt: { type: Date },
     status: {
       type: String,
       required: true,
@@ -94,5 +104,11 @@ attendanceRecordSchema.index({
   punchInTime: -1,
 });
 attendanceRecordSchema.index({ tenantId: 1, date: -1, punchInTime: -1 });
+attendanceRecordSchema.index({
+  tenantId: 1,
+  employeeId: 1,
+  date: -1,
+  missedPunchOutProcessedAt: 1,
+});
 
 export default mongoose.model("AttendanceRecord", attendanceRecordSchema);

@@ -202,7 +202,7 @@ export const listAttendanceRecords = async (req, res) => {
     });
   }
   const projection =
-    "_id tenantId employeeId date punchInTime punchOutTime punchInSource punchOutSource punchInSelfieReviewStatus punchOutSelfieReviewStatus stationApprovalStatus status fineAmount overtimeMinutes" +
+    "_id tenantId employeeId date punchInTime punchOutTime punchInSource punchOutSource punchInSelfieReviewStatus punchOutSelfieReviewStatus stationApprovalStatus status fineAmount overtimeMinutes attendanceReason missedPunchOutOccurrence missedPunchOutAutoAbsent missedPunchOutLeaveDeductedAt missedPunchOutLeaveReversedAt" +
     (includeFaceImages
       ? " +punchInFaceImagePath +punchOutFaceImagePath"
       : "");
@@ -397,6 +397,7 @@ export const updateAttendanceRecord = async (req, res) => {
     req.user.userId,
     req.body,
     req.user.role === "hr" ? req.user.employeeIds : undefined,
+    req.user.role,
   );
   res.set("Cache-Control", "private, no-store");
   res

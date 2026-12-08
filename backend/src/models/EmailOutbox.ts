@@ -11,7 +11,12 @@ const emailOutboxSchema = new mongoose.Schema(
     type: {
       type: String,
       required: true,
-      enum: ["OFFICE_POLICY", "LATE_WARNING", "MEETING_INVITE"],
+      enum: [
+        "OFFICE_POLICY",
+        "LATE_WARNING",
+        "MISSED_PUNCH_OUT_WARNING",
+        "MEETING_INVITE",
+      ],
     },
     dedupeKey: { type: String, required: true, maxlength: 200 },
     recipient: {

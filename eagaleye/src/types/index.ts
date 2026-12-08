@@ -171,6 +171,11 @@ export interface AttendanceRecord {
   workingHours?: number;
   overtimeMinutes?: number;
   fineAmount?: number;
+  attendanceReason?: string;
+  missedPunchOutOccurrence?: number;
+  missedPunchOutAutoAbsent?: boolean;
+  missedPunchOutLeaveDeductedAt?: string;
+  missedPunchOutLeaveReversedAt?: string;
   status:
     | "IN_PROGRESS"
     | "PRESENT"

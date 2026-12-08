@@ -13,6 +13,7 @@ export interface AttendanceTimeUpdate {
   punchOutTime: string | null;
   status: AttendanceRecord["status"];
   fineAmount: number;
+  reason?: string;
 }
 
 export interface MonthlyAttendanceRow {

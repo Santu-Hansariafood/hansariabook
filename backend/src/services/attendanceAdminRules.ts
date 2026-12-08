@@ -20,6 +20,30 @@ export const attendanceRecordStatuses = [
 ] as const;
 type AttendanceRecordStatus = (typeof attendanceRecordStatuses)[number];
 
+export const readAbsentToPresentReason = (
+  previousStatus: string,
+  nextStatus: string,
+  userRole: string,
+  value: unknown,
+) => {
+  if (previousStatus !== "ABSENT" || nextStatus !== "PRESENT") return "";
+  if (userRole !== "admin") {
+    throw {
+      statusCode: 403,
+      message: "Only an admin can change an absent record to present",
+    };
+  }
+  const reason = typeof value === "string" ? value.trim() : "";
+  if (!reason || reason.length > 1000) {
+    throw {
+      statusCode: 400,
+      message:
+        "A reason of 1 to 1000 characters is required when changing absent attendance to present",
+    };
+  }
+  return reason;
+};
+
 const isNonPunchStatus = (status: string) =>
   ["ABSENT", "LEAVE", "WEEK_OFF", "HOLIDAY"].includes(status);
 
