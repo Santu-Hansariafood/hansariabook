@@ -5,6 +5,7 @@ import {
   createTenant,
   listHrAccounts,
   listTenants,
+  updateTenantAccess,
   updateTenantHrAssignments,
 } from "../controllers/superAdminController";
 
@@ -22,6 +23,11 @@ const companyLogoUpload = multer({
 router.use(authenticate, authorize("superadmin", "admin"));
 router.get("/tenants", listTenants);
 router.get("/hr-users", listHrAccounts);
+router.put(
+  "/tenants/:id/access",
+  authorize("superadmin"),
+  updateTenantAccess,
+);
 router.put("/tenants/:id/hr-users", updateTenantHrAssignments);
 router.post("/tenants", (req, res, next) => {
   companyLogoUpload(req, res, (error) => {

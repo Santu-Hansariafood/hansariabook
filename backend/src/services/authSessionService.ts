@@ -6,6 +6,10 @@ import Tenant from "../models/Tenant";
 import User from "../models/User";
 import { getAdminManagedTenantIds } from "../utils/adminTenantAccess";
 import { normalizeHrTenantIds } from "../utils/hrTenantAssignments";
+import {
+  getTenantAccessDenialMessage,
+  isTenantAccessAllowed,
+} from "./tenantAccessService";
 
 const sessionCookieName = "hansaria_refresh";
 const sessionDurationMs = 30 * 24 * 60 * 60 * 1000;
@@ -123,15 +127,23 @@ const getActiveTenantId = async (user, preferredTenantId?: unknown) => {
     _id: { $in: orderedCandidates },
     isActive: true,
   })
-    .select("_id")
+    .select("_id accessConfigured accessExpiresAt")
     .lean();
-  const activeTenantIds = new Set(
-    activeTenants.map((tenant) => tenant._id.toString()),
-  );
   const activeTenantId = orderedCandidates.find((tenantId) =>
-    activeTenantIds.has(tenantId),
+    activeTenants.some(
+      (tenant) =>
+        tenant._id.toString() === tenantId && isTenantAccessAllowed(tenant),
+    ),
   );
   if (activeTenantId) return activeTenantId;
+  const denialTenant = activeTenants.find((tenant) => tenant.accessConfigured === false) ??
+    activeTenants.find((tenant) => tenant.accessExpiresAt);
+  if (denialTenant) {
+    throw {
+      statusCode: 403,
+      message: getTenantAccessDenialMessage(denialTenant),
+    };
+  }
   throw {
     statusCode: 403,
     message: "This account is not assigned to an active company",

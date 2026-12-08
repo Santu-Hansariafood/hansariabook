@@ -19,6 +19,22 @@ import {
   updateHrTenantAssignments,
 } from "../utils/hrTenantAssignments";
 
+const readPositiveInteger = (value, label, maximum) => {
+  const amount =
+    typeof value === "number"
+      ? value
+      : typeof value === "string" && /^\d+$/.test(value)
+        ? Number(value)
+        : NaN;
+  if (!Number.isSafeInteger(amount) || amount < 1 || amount > maximum) {
+    throw {
+      statusCode: 400,
+      message: `${label} must be a whole number between 1 and ${maximum}`,
+    };
+  }
+  return amount;
+};
+
 const makeSlug = (name) =>
   name
     .normalize("NFKD")
@@ -44,7 +60,9 @@ export const listTenants = async (req, res) => {
   const tenants = await Tenant.find(
     managedTenantIds ? { _id: { $in: managedTenantIds } } : {},
   )
-    .select("_id name tagline slug address email phone website logoPath isActive")
+    .select(
+      "_id name tagline slug address email phone website logoPath isActive employeeLimit accessDurationDays accessExpiresAt accessConfigured",
+    )
     .sort({ createdAt: -1 })
     .lean();
   const tenantIds = tenants.map((tenant) => tenant._id);
@@ -270,6 +288,47 @@ export const updateTenantHrAssignments = async (req, res) => {
   });
 };
 
+export const updateTenantAccess = async (req, res) => {
+  const tenantId = req.params.id;
+  if (!mongoose.isValidObjectId(tenantId)) {
+    throw { statusCode: 400, message: "A valid company ID is required" };
+  }
+  const employeeLimit = readPositiveInteger(
+    req.body?.employeeLimit,
+    "Employee limit",
+    1000000,
+  );
+  const accessDurationDays = readPositiveInteger(
+    req.body?.accessDurationDays,
+    "Access duration",
+    36500,
+  );
+  const grantedAt = new Date();
+  const accessExpiresAt = new Date(
+    grantedAt.getTime() + accessDurationDays * 24 * 60 * 60 * 1000,
+  );
+  const tenant = await Tenant.findByIdAndUpdate(
+    tenantId,
+    {
+      $set: {
+        employeeLimit,
+        accessDurationDays,
+        accessExpiresAt,
+        accessConfigured: true,
+        accessGrantedAt: grantedAt,
+        accessUpdatedBy: req.user.userId,
+      },
+    },
+    { new: true, runValidators: true },
+  )
+    .select(
+      "_id employeeLimit accessDurationDays accessExpiresAt accessConfigured",
+    )
+    .lean();
+  if (!tenant) throw { statusCode: 404, message: "Company not found" };
+  res.status(200).json({ success: true, data: tenant });
+};
+
 export const createTenant = async (req, res) => {
   const {
     tenantName,
@@ -341,6 +400,32 @@ export const createTenant = async (req, res) => {
     };
   }
 
+  const entitlement =
+    req.user.role === "superadmin"
+      ? {
+          employeeLimit: readPositiveInteger(
+            req.body?.employeeLimit,
+            "Employee limit",
+            1000000,
+          ),
+          accessDurationDays: readPositiveInteger(
+            req.body?.accessDurationDays,
+            "Access duration",
+            36500,
+          ),
+        }
+      : null;
+  const tenantAccessFields = entitlement
+    ? {
+        ...entitlement,
+        accessConfigured: true,
+        accessGrantedAt: new Date(),
+        accessExpiresAt: new Date(
+          Date.now() + entitlement.accessDurationDays * 24 * 60 * 60 * 1000,
+        ),
+        accessUpdatedBy: req.user.userId,
+      }
+    : { accessConfigured: false };
   const baseSlug = makeSlug(name) || "workspace";
   const tenant = await Tenant.create({
     name,
@@ -352,6 +437,7 @@ export const createTenant = async (req, res) => {
     slug: `${baseSlug}-${Date.now().toString(36)}`,
     activeEmployeeCount: 0,
     isActive: true,
+    ...tenantAccessFields,
     createdBy: req.user.userId,
   });
   let logoPath = "";

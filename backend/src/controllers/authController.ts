@@ -16,6 +16,7 @@ import { renderBrandedEmail, emailTheme } from "../utils/emailLayout";
 import { getAdminManagedTenantIds } from "../utils/adminTenantAccess";
 import { isValidEmailAddress } from "../utils/employeeFieldValidation";
 import { normalizeHrTenantIds } from "../utils/hrTenantAssignments";
+import { tenantAccessFilter } from "../services/tenantAccessService";
 
 const normalizeEmail = (value) =>
   typeof value === "string" ? value.trim().toLowerCase() : "";
@@ -333,6 +334,7 @@ export const getAssignedCompanies = async (req, res) => {
   const companies = await Tenant.find({
     _id: { $in: tenantIds },
     isActive: true,
+    ...tenantAccessFilter(),
   })
     .select("_id name")
     .sort({ name: 1 })

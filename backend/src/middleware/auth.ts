@@ -4,6 +4,10 @@ import Tenant from "../models/Tenant";
 import { isAdminManagedTenant } from "../utils/adminTenantAccess";
 import { normalizeHrTenantIds } from "../utils/hrTenantAssignments";
 import { getAssignedEmployeeIds } from "../utils/hrEmployeeAccess";
+import {
+  getTenantAccessDenialMessage,
+  isTenantAccessAllowed,
+} from "../services/tenantAccessService";
 
 export const authenticate = async (req, res, next) => {
   const authHeader = req.headers.authorization;
@@ -36,17 +40,34 @@ export const authenticate = async (req, res, next) => {
   const isCompanySelectionRoute =
     req.baseUrl === "/api/auth" &&
     ["/companies", "/switch-company"].includes(req.path);
+  const tenant =
+    req.user.role !== "superadmin" &&
+    !isCompanySelectionRoute &&
+    req.user.tenantId
+      ? await Tenant.findById(req.user.tenantId)
+          .select("_id createdBy isActive accessConfigured accessExpiresAt")
+          .lean()
+      : null;
+  if (req.user.role !== "superadmin" && !isCompanySelectionRoute) {
+    if (!tenant || !tenant.isActive) {
+      throw {
+        statusCode: 403,
+        message: "Your account is not assigned to an active company",
+      };
+    }
+    if (!isTenantAccessAllowed(tenant)) {
+      throw {
+        statusCode: 403,
+        message: getTenantAccessDenialMessage(tenant),
+      };
+    }
+  }
   if (req.user.role === "hr" && !isCompanySelectionRoute) {
-    const [user, tenant] = await Promise.all([
-      User.findOne({
-        _id: req.user.userId,
-        role: "hr",
-        isActive: true,
-      }).select("tenantId tenantIds employeeAssignments"),
-      req.user.tenantId
-        ? Tenant.exists({ _id: req.user.tenantId, isActive: true })
-        : Promise.resolve(null),
-    ]);
+    const user = await User.findOne({
+      _id: req.user.userId,
+      role: "hr",
+      isActive: true,
+    }).select("tenantId tenantIds employeeAssignments");
     if (
       !user ||
       !tenant ||
@@ -61,18 +82,11 @@ export const authenticate = async (req, res, next) => {
     req.user.employeeIds = getAssignedEmployeeIds(user, req.user.tenantId);
   }
   if (req.user.role === "admin" && !isCompanySelectionRoute) {
-    const [user, tenant] = await Promise.all([
-      User.findOne({
-        _id: req.user.userId,
-        role: "admin",
-        isActive: true,
-      }).select("_id tenantId"),
-      req.user.tenantId
-        ? Tenant.findOne({ _id: req.user.tenantId, isActive: true }).select(
-            "_id createdBy",
-          )
-        : Promise.resolve(null),
-    ]);
+    const user = await User.findOne({
+      _id: req.user.userId,
+      role: "admin",
+      isActive: true,
+    }).select("_id tenantId");
     if (!user || !tenant || !isAdminManagedTenant(user, tenant)) {
       throw {
         statusCode: 403,

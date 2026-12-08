@@ -42,8 +42,17 @@ interface TenantRecord {
   logoUrl?: string;
   activeEmployeeCount: number;
   isActive: boolean;
+  employeeLimit?: number;
+  accessDurationDays?: number;
+  accessExpiresAt?: string;
+  accessConfigured?: boolean;
   admin?: { name: string; email: string };
   hrUsers?: Array<{ id: string; name: string; email: string }>;
+}
+
+interface TenantAccessSettings {
+  employeeLimit: string;
+  accessDurationDays: string;
 }
 
 interface HrAccount {
@@ -63,6 +72,8 @@ const emptyForm = {
   companyWebsite: "",
   adminName: "",
   adminEmail: "",
+  employeeLimit: "",
+  accessDurationDays: "",
 };
 
 const SuperAdminDashboard = () => {
@@ -77,16 +88,21 @@ const SuperAdminDashboard = () => {
   const [savedHrAssignments, setSavedHrAssignments] = useState<
     Record<string, string[]>
   >({});
+  const [accessSettings, setAccessSettings] = useState<
+    Record<string, TenantAccessSettings>
+  >({});
   const [form, setForm] = useState(emptyForm);
   const [companyLogo, setCompanyLogo] = useState<File | null>(null);
   const [logoInputKey, setLogoInputKey] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [savingTenantId, setSavingTenantId] = useState("");
+  const [savingAccessTenantId, setSavingAccessTenantId] = useState("");
   const [error, setError] = useState("");
   const [createdAdmin, setCreatedAdmin] = useState<{
     name: string;
     email: string;
+    requiresAccessGrant: boolean;
   } | null>(null);
 
   const loadTenants = async () => {
@@ -106,6 +122,17 @@ const SuperAdminDashboard = () => {
         : [];
       setTenants(nextTenants);
       setHrAccounts(nextHrAccounts);
+      setAccessSettings(
+        Object.fromEntries(
+          nextTenants.map((tenant) => [
+            tenant._id,
+            {
+              employeeLimit: tenant.employeeLimit?.toString() ?? "",
+              accessDurationDays: tenant.accessDurationDays?.toString() ?? "",
+            },
+          ]),
+        ),
+      );
       const assignments = Object.fromEntries(
         nextTenants.map((tenant) => [
           tenant._id,
@@ -140,6 +167,38 @@ const SuperAdminDashboard = () => {
     }
   };
 
+  const handleSaveTenantAccess = async (tenantId: string) => {
+    const settings = accessSettings[tenantId];
+    const employeeLimit = Number(settings?.employeeLimit);
+    const accessDurationDays = Number(settings?.accessDurationDays);
+    if (
+      !Number.isSafeInteger(employeeLimit) ||
+      employeeLimit < 1 ||
+      employeeLimit > 1000000 ||
+      !Number.isSafeInteger(accessDurationDays) ||
+      accessDurationDays < 1 ||
+      accessDurationDays > 36500
+    ) {
+      setError("Enter a whole-number employee limit and access duration in days.");
+      return;
+    }
+
+    setError("");
+    setSavingAccessTenantId(tenantId);
+    try {
+      await api.put(`/api/super-admin/tenants/${tenantId}/access`, {
+        employeeLimit,
+        accessDurationDays,
+      });
+      showToast("Company access granted or renewed.", "success");
+      await loadTenants();
+    } catch (saveError) {
+      setError(extractErrorMessage(saveError));
+    } finally {
+      setSavingAccessTenantId("");
+    }
+  };
+
   const toggleHrAssignment = (tenantId: string, hrUserId: string) => {
     setHrAssignments((current) => {
       const assigned = current[tenantId] ?? [];
@@ -169,6 +228,18 @@ const SuperAdminDashboard = () => {
     event.preventDefault();
     setError("");
     if (
+      isSuperAdmin &&
+      (!Number.isSafeInteger(Number(form.employeeLimit)) ||
+        Number(form.employeeLimit) < 1 ||
+        Number(form.employeeLimit) > 1000000 ||
+        !Number.isSafeInteger(Number(form.accessDurationDays)) ||
+        Number(form.accessDurationDays) < 1 ||
+        Number(form.accessDurationDays) > 36500)
+    ) {
+      setError("Enter a whole-number employee limit and access duration in days.");
+      return;
+    }
+    if (
       companyLogo &&
       (!["image/jpeg", "image/png"].includes(companyLogo.type) ||
         companyLogo.size > 2 * 1024 * 1024)
@@ -187,6 +258,10 @@ const SuperAdminDashboard = () => {
       companyData.append("companyWebsite", form.companyWebsite);
       companyData.append("adminName", form.adminName);
       companyData.append("adminEmail", form.adminEmail);
+      if (isSuperAdmin) {
+        companyData.append("employeeLimit", form.employeeLimit);
+        companyData.append("accessDurationDays", form.accessDurationDays);
+      }
       if (companyLogo) companyData.append("companyLogo", companyLogo);
       const response = await api.post(
         "/api/super-admin/tenants",
@@ -196,11 +271,17 @@ const SuperAdminDashboard = () => {
       setCreatedAdmin({
         name: admin.name,
         email: admin.email,
+        requiresAccessGrant: !isSuperAdmin,
       });
       setForm(emptyForm);
       setCompanyLogo(null);
       setLogoInputKey((key) => key + 1);
-      showToast("Company registered successfully.", "success");
+      showToast(
+        isSuperAdmin
+          ? "Company registered and access granted."
+          : "Company registered; Super Admin must grant access before login.",
+        "success",
+      );
       await loadTenants();
     } catch (createError) {
       setError(extractErrorMessage(createError));
@@ -268,8 +349,9 @@ const SuperAdminDashboard = () => {
                   Company administrator registered
                 </h2>
                 <p className="mt-1 text-sm text-emerald-800 dark:text-emerald-200">
-                  {createdAdmin.name} can sign in using a one-time code sent to
-                  their email address.
+                  {createdAdmin.requiresAccessGrant
+                    ? `${createdAdmin.name} can sign in after Super Admin configures company access.`
+                    : `${createdAdmin.name} can sign in using a one-time code sent to their email address.`}
                 </p>
                 <p className="mt-2 break-all text-sm font-medium text-emerald-950 dark:text-emerald-100">
                   {createdAdmin.email}
@@ -435,6 +517,41 @@ const SuperAdminDashboard = () => {
             }
           />
 
+          {isSuperAdmin && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <InputField
+                label="Employee limit"
+                type="number"
+                min={1}
+                max={1000000}
+                step={1}
+                value={form.employeeLimit}
+                onChange={(event) =>
+                  setForm((current) => ({
+                    ...current,
+                    employeeLimit: event.target.value,
+                  }))
+                }
+                required
+              />
+              <InputField
+                label="Access duration (days)"
+                type="number"
+                min={1}
+                max={36500}
+                step={1}
+                value={form.accessDurationDays}
+                onChange={(event) =>
+                  setForm((current) => ({
+                    ...current,
+                    accessDurationDays: event.target.value,
+                  }))
+                }
+                required
+              />
+            </div>
+          )}
+
           <FieldShell
             label="Company logo"
             hint="Optional JPEG or PNG; maximum 2 MB."
@@ -465,7 +582,9 @@ const SuperAdminDashboard = () => {
                   First company administrator
                 </h3>
                 <p className="text-xs text-primary-500 dark:text-ink-muted">
-                  They will sign in with a one-time email code.
+                  {isSuperAdmin
+                    ? "They will sign in with a one-time email code."
+                    : "A Super Admin must grant company access before they can sign in."}
                 </p>
               </div>
             </div>
@@ -546,6 +665,16 @@ const SuperAdminDashboard = () => {
             tenants.map((tenant) => {
               const assignedHrIds = hrAssignments[tenant._id] ?? [];
               const canSaveAssignments = hasAssignmentChanges(tenant._id);
+              const accessExpiresAt = tenant.accessExpiresAt
+                ? new Date(tenant.accessExpiresAt)
+                : null;
+              const isAccessExpired =
+                accessExpiresAt !== null &&
+                accessExpiresAt.getTime() <= Date.now();
+              const tenantAccessSettings = accessSettings[tenant._id] ?? {
+                employeeLimit: "",
+                accessDurationDays: "",
+              };
 
               return (
                 <Card
@@ -678,6 +807,92 @@ const SuperAdminDashboard = () => {
                         </p>
                       </div>
                     </div>
+
+                    <section
+                      className="rounded-2xl border border-primary-100 bg-primary-50/50 p-4 dark:border-night-line dark:bg-night-raised/40"
+                      aria-label={`Employee limit and access duration for ${tenant.name}`}
+                    >
+                      <div className="flex items-start gap-3">
+                        <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-primary-700 dark:bg-night-panel dark:text-ink-soft">
+                          <LockKeyhole className="h-4 w-4" aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <h4 className="text-sm font-semibold text-primary-900 dark:text-ink">
+                            Company access
+                          </h4>
+                          <p className="mt-1 text-xs leading-5 text-primary-600 dark:text-ink-muted">
+                            {tenant.accessConfigured === false
+                              ? "Pending Super Admin setup; company users cannot log in or add employees."
+                              : isAccessExpired
+                                ? `Expired on ${accessExpiresAt?.toLocaleDateString()}. Company users cannot log in or add employees.`
+                                : accessExpiresAt
+                                  ? `Expires on ${accessExpiresAt.toLocaleDateString()}.`
+                                  : "Existing access has no expiry configured."}
+                            {" "}Active employees: {tenant.activeEmployeeCount} /{" "}
+                            {tenant.employeeLimit ?? "No limit"}.
+                          </p>
+                        </div>
+                      </div>
+                      {isSuperAdmin && (
+                        <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                          <InputField
+                            label="Employee limit"
+                            type="number"
+                            min={1}
+                            max={1000000}
+                            step={1}
+                            value={tenantAccessSettings.employeeLimit}
+                            onChange={(event) =>
+                              setAccessSettings((current) => ({
+                                ...current,
+                                [tenant._id]: {
+                                  ...tenantAccessSettings,
+                                  employeeLimit: event.target.value,
+                                },
+                              }))
+                            }
+                          />
+                          <InputField
+                            label="Access duration (days)"
+                            type="number"
+                            min={1}
+                            max={36500}
+                            step={1}
+                            value={tenantAccessSettings.accessDurationDays}
+                            onChange={(event) =>
+                              setAccessSettings((current) => ({
+                                ...current,
+                                [tenant._id]: {
+                                  ...tenantAccessSettings,
+                                  accessDurationDays: event.target.value,
+                                },
+                              }))
+                            }
+                          />
+                          <Button
+                            size="sm"
+                            isLoading={savingAccessTenantId === tenant._id}
+                            disabled={
+                              Boolean(savingAccessTenantId) ||
+                              Boolean(savingTenantId)
+                            }
+                            onClick={() =>
+                              void handleSaveTenantAccess(tenant._id)
+                            }
+                          >
+                            <Save className="h-4 w-4" aria-hidden="true" />
+                            {tenant.accessConfigured === false || isAccessExpired
+                              ? "Grant access"
+                              : "Save / renew"}
+                          </Button>
+                        </div>
+                      )}
+                      {isSuperAdmin && (
+                        <p className="mt-2 text-xs text-primary-500 dark:text-ink-muted">
+                          Saving grants access from today for the selected number of days. Re-saving renews it from today.
+                        </p>
+                      )}
+                    </section>
 
                     <section
                       className="rounded-2xl border border-primary-100 bg-primary-50/50 p-4 dark:border-night-line dark:bg-night-raised/40"
