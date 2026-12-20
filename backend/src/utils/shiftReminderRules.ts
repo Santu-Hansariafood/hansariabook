@@ -10,6 +10,14 @@ interface ReminderAttendance {
   punchOutTime?: unknown;
 }
 
+export const hasRecordedPunchIn = (attendance: ReminderAttendance | null) =>
+  Boolean(attendance?.punchInTime);
+
+export const shouldCancelShiftStartReminder = (
+  reminderType: string,
+  attendance: ReminderAttendance | null,
+) => reminderType === "SHIFT_START_WARNING" && hasRecordedPunchIn(attendance);
+
 export const getShiftReminderType = (
   shift: ReminderShift,
   attendance: ReminderAttendance | null,
@@ -17,12 +25,12 @@ export const getShiftReminderType = (
   isNonWorkingDay: boolean,
 ): ShiftReminderType | null => {
   if (isNonWorkingDay) return null;
-  if (currentTime === shift.startTime && !attendance?.punchInTime) {
+  if (currentTime === shift.startTime && !hasRecordedPunchIn(attendance)) {
     return "SHIFT_START";
   }
   if (
     currentTime === shift.endTime &&
-    attendance?.punchInTime &&
+    hasRecordedPunchIn(attendance) &&
     !attendance.punchOutTime
   ) {
     return "SHIFT_END";

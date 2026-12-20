@@ -3,10 +3,14 @@ import AttendanceRecord from "../models/AttendanceRecord";
 import EmailOutbox from "../models/EmailOutbox";
 import Employee from "../models/Employee";
 import OfficePolicy from "../models/OfficePolicy";
-import { getIndiaCalendarMonthRange } from "../utils/businessTime";
+import {
+  getIndiaBusinessDate,
+  getIndiaCalendarMonthRange,
+} from "../utils/businessTime";
 import { renderBrandedEmail } from "../utils/emailLayout";
 import { isValidEmailAddress } from "../utils/employeeFieldValidation";
 import { escapeHtml } from "../utils/html";
+import { shouldCancelShiftStartReminder } from "../utils/shiftReminderRules";
 import { sendEmail } from "./emailService";
 import { downloadOfficePolicyPdf } from "./officePolicyPdfService";
 
@@ -379,6 +383,39 @@ export const enqueueLateArrivalWarning = async (
 
 const deliver = async (notification) => {
   try {
+    if (notification.type === "SHIFT_START_WARNING") {
+      const businessDate = notification.dedupeKey.match(
+        /^shift-start-warning-(\d{4}-\d{2}-\d{2})-/,
+      )?.[1];
+      if (!notification.employeeId || !businessDate) {
+        throw new Error("Shift reminder is missing its employee or business date");
+      }
+      const attendanceDate = getIndiaBusinessDate(
+        new Date(`${businessDate}T12:00:00.000Z`),
+      );
+      const attendance = await AttendanceRecord.findOne({
+        tenantId: notification.tenantId,
+        employeeId: notification.employeeId,
+        date: attendanceDate,
+      })
+        .select("punchInTime")
+        .lean();
+      if (shouldCancelShiftStartReminder(notification.type, attendance)) {
+        await EmailOutbox.updateOne(
+          {
+            _id: notification._id,
+            status: "SENDING",
+            leaseId: notification.leaseId,
+          },
+          {
+            $set: { status: "CANCELLED" },
+            $unset: { leaseId: 1, leaseExpiresAt: 1 },
+          },
+        );
+        return "skipped";
+      }
+    }
+
     const attachments = notification.pdfStoragePath
       ? [
           {

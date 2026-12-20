@@ -35,7 +35,7 @@ const emailOutboxSchema = new mongoose.Schema(
     status: {
       type: String,
       required: true,
-      enum: ["PENDING", "SENDING", "SENT", "FAILED"],
+      enum: ["PENDING", "SENDING", "SENT", "FAILED", "CANCELLED"],
       default: "PENDING",
     },
     attempts: { type: Number, required: true, min: 0, default: 0 },
