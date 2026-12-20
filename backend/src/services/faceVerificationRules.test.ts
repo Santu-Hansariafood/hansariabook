@@ -5,6 +5,7 @@ import {
   calculateFaceSimilarity,
   faceMatchThreshold,
   getFaceCameraGuidance,
+  identifyFaceProfile,
   meetsFaceMatchThreshold,
   type FaceVerificationFrame,
 } from "./faceVerificationRules";
@@ -43,6 +44,54 @@ test("rejects face matches below 20 percent or when no frame has a descriptor", 
   assert.equal(meetsFaceMatchThreshold([0.19, 0.1]), false);
   assert.equal(meetsFaceMatchThreshold([]), false);
   assert.equal(meetsFaceMatchThreshold([Number.NaN]), false);
+});
+
+test("identifies a profile only when at least two live-frame descriptors agree", () => {
+  const enrolled = Array.from({ length: 128 }, () => 0);
+  const other = Array.from({ length: 128 }, () => 1);
+  const target = { employeeId: "employee-1", embedding: enrolled };
+
+  assert.equal(
+    identifyFaceProfile([target, { employeeId: "employee-2", embedding: other }], [
+      enrolled,
+      enrolled,
+      other,
+    ]),
+    target,
+  );
+  assert.equal(identifyFaceProfile([target], [enrolled]), null);
+});
+
+test("rejects low-confidence and ambiguous roster matches", () => {
+  const enrolled = Array.from({ length: 128 }, () => 0);
+  const nearMatch = Array.from({ length: 128 }, () => 0.01);
+  const other = Array.from({ length: 128 }, () => 1);
+
+  assert.equal(
+    identifyFaceProfile(
+      [
+        { employeeId: "employee-1", embedding: enrolled },
+        { employeeId: "employee-2", embedding: nearMatch },
+      ],
+      [enrolled, enrolled],
+    ),
+    null,
+  );
+  assert.equal(
+    identifyFaceProfile(
+      [{ employeeId: "employee-1", embedding: other }],
+      [enrolled, enrolled],
+    ),
+    null,
+  );
+  const lowConfidence = Array.from({ length: 128 }, () => 0.3);
+  assert.equal(
+    identifyFaceProfile(
+      [{ employeeId: "employee-1", embedding: enrolled }],
+      [lowConfidence, lowConfidence],
+    ),
+    null,
+  );
 });
 
 test("accepts a face away from the center when it is visible in the frame", () => {

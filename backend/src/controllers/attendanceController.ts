@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import AttendanceRecord from "../models/AttendanceRecord";
 import Employee from "../models/Employee";
+import EmployeeFaceProfile from "../models/EmployeeFaceProfile";
 import OfficeLocation from "../models/OfficeLocation";
 import PayrollRun from "../models/PayrollRun";
 import * as attendanceService from "../services/attendanceService";
@@ -18,7 +19,10 @@ import {
   issueFaceChallenge,
   verifyFaceChallengeFrames,
 } from "../services/faceVerificationService";
-import { meetsFaceMatchThreshold } from "../services/faceVerificationRules";
+import {
+  identifyFaceProfile,
+  meetsFaceMatchThreshold,
+} from "../services/faceVerificationRules";
 import { readPagination } from "../utils/pagination";
 import {
   assertEmployeeAccess,
@@ -87,6 +91,72 @@ const addAttendanceFaceImageUrls = async (record) => {
     ...(punchInFaceImageUrl && { punchInFaceImageUrl }),
     ...(punchOutFaceImageUrl && { punchOutFaceImageUrl }),
   };
+};
+
+const recordVerifiedFacePunch = async ({
+  tenantId,
+  employeeId,
+  image,
+  location,
+  geofenceLocation,
+  locationConsentAt,
+}) => {
+  await assertPunchAllowed(tenantId, getIndiaBusinessDate());
+  const today = getIndiaBusinessDate();
+  const existing = await AttendanceRecord.findOne({
+    tenantId,
+    employeeId,
+    date: today,
+  });
+  if (existing?.punchOutTime) {
+    throw {
+      statusCode: 409,
+      message: "Attendance is already complete for today",
+    };
+  }
+  const action = existing?.punchInTime ? "PUNCH_OUT" : "PUNCH_IN";
+  if (action === "PUNCH_IN") {
+    await assertOfficeGeofence(tenantId, geofenceLocation);
+  }
+
+  const faceImagePath = await uploadAttendanceFaceImage(
+    tenantId,
+    employeeId,
+    image,
+    today,
+  );
+  const faceCapture = { path: faceImagePath, consentAt: new Date() };
+  try {
+    const record =
+      action === "PUNCH_OUT"
+        ? await attendanceService.punchOut(
+            tenantId,
+            employeeId,
+            location,
+            "face",
+            faceCapture,
+            locationConsentAt,
+          )
+        : await attendanceService.punchIn(
+            tenantId,
+            employeeId,
+            location,
+            "face",
+            faceCapture,
+            locationConsentAt,
+          );
+    return { record, action };
+  } catch (punchError) {
+    try {
+      await deleteAttendanceFaceImages([faceImagePath]);
+    } catch (cleanupError) {
+      console.error(
+        "Unable to remove face image after failed attendance punch:",
+        cleanupError,
+      );
+    }
+    throw punchError;
+  }
 };
 
 export const listAttendanceRecords = async (req, res) => {
@@ -684,65 +754,18 @@ export const punchWithFace = async (req, res) => {
     };
   }
 
-  const today = getIndiaBusinessDate();
-  const existing = await AttendanceRecord.findOne({
+  const { record } = await recordVerifiedFacePunch({
     tenantId: req.user.tenantId,
     employeeId,
-    date: today,
+    image: uploadedFrames[2].buffer,
+    location,
+    geofenceLocation: location ?? req.body?.location,
+    locationConsentAt,
   });
-  if (existing?.punchOutTime) {
-    throw {
-      statusCode: 409,
-      message: "Attendance is already complete for today",
-    };
-  }
-  if (!existing?.punchInTime) {
-    await assertOfficeGeofence(
-      req.user.tenantId,
-      location ?? req.body?.location,
-    );
-  }
-
-  const faceImagePath = await uploadAttendanceFaceImage(
-    req.user.tenantId,
-    employeeId,
-    uploadedFrames[2].buffer,
-    today,
-  );
-  const faceCapture = { path: faceImagePath, consentAt: new Date() };
-  try {
-    const record = existing?.punchInTime
-      ? await attendanceService.punchOut(
-          req.user.tenantId,
-          employeeId,
-          location,
-          "face",
-          faceCapture,
-          locationConsentAt,
-        )
-      : await attendanceService.punchIn(
-          req.user.tenantId,
-          employeeId,
-          location,
-          "face",
-          faceCapture,
-          locationConsentAt,
-        );
-    const data = record.toObject();
-    delete data.punchInFaceImagePath;
-    delete data.punchOutFaceImagePath;
-    res.status(200).json({ success: true, data });
-  } catch (punchError) {
-    try {
-      await deleteAttendanceFaceImages([faceImagePath]);
-    } catch (cleanupError) {
-      console.error(
-        "Unable to remove face image after failed attendance punch:",
-        cleanupError,
-      );
-    }
-    throw punchError;
-  }
+  const data = record.toObject();
+  delete data.punchInFaceImagePath;
+  delete data.punchOutFaceImagePath;
+  res.status(200).json({ success: true, data });
 };
 
 export const punchWithSelfie = async (req, res) => {
@@ -885,6 +908,166 @@ export const createFaceAttendanceChallenge = async (req, res) => {
   );
   res.set("Cache-Control", "private, no-store");
   res.status(200).json({ success: true, data: challenge });
+};
+
+const assertAttendanceKioskOperator = (req) => {
+  if (
+    !["admin", "hr"].includes(req.user.role) ||
+    !req.user.tenantId ||
+    !req.user.userId
+  ) {
+    throw {
+      statusCode: 403,
+      message: "The face attendance kiosk is available only to admin and HR",
+    };
+  }
+};
+
+export const getAttendanceKioskStatus = async (req, res) => {
+  assertAttendanceKioskOperator(req);
+  const today = getIndiaBusinessDate();
+  const [attendanceLocked, nonWorkingDay] = await Promise.all([
+    isAttendancePeriodLocked(req.user.tenantId, today),
+    getNonWorkingDay(req.user.tenantId, today),
+  ]);
+  res.set("Cache-Control", "private, no-store");
+  res.status(200).json({
+    success: true,
+    data: {
+      attendanceLocked,
+      nonWorkingDay,
+    },
+  });
+};
+
+export const createKioskFaceChallenge = async (req, res) => {
+  assertAttendanceKioskOperator(req);
+  await assertPunchAllowed(req.user.tenantId, getIndiaBusinessDate());
+  const challenge = await issueFaceChallenge(
+    req.user.tenantId,
+    req.user.userId,
+  );
+  res.set("Cache-Control", "private, no-store");
+  res.status(200).json({ success: true, data: challenge });
+};
+
+export const punchWithKioskFace = async (req, res) => {
+  assertAttendanceKioskOperator(req);
+  if (req.body?.consent !== "true" && req.body?.consent !== true) {
+    throw {
+      statusCode: 400,
+      message:
+        "Consent to face identification and one attendance photo is required",
+    };
+  }
+  const geofenceLocation = readGeoLocation(req.body?.location);
+  const uploadedFrames = Array.isArray(req.files) ? req.files : [];
+  if (
+    uploadedFrames.length !== 3 ||
+    uploadedFrames.some(
+      (frame) =>
+        frame.mimetype !== "image/jpeg" ||
+        !frame.buffer ||
+        frame.buffer.length < 3 ||
+        frame.buffer[0] !== 0xff ||
+        frame.buffer[1] !== 0xd8 ||
+        frame.buffer[2] !== 0xff,
+    )
+  ) {
+    throw {
+      statusCode: 400,
+      message: "Three valid JPEG camera frames are required for face verification",
+    };
+  }
+
+  const challenge = await consumeFaceChallenge(
+    req.body?.challengeId,
+    req.user.tenantId,
+    req.user.userId,
+  );
+  const frames = await verifyFaceChallengeFrames(
+    challenge,
+    uploadedFrames.map((frame) => frame.buffer),
+  );
+  const profiles = await EmployeeFaceProfile.find({
+    tenantId: req.user.tenantId,
+    embeddingModel: "face-api-v1",
+    consentAt: { $type: "date" },
+  })
+    .select("employeeId embedding")
+    .lean();
+  const employees = await Employee.find({
+    tenantId: req.user.tenantId,
+    isActive: true,
+    $and: [
+      { _id: { $in: profiles.map((profile) => profile.employeeId) } },
+      employeeAssignmentFilter(req.user, "_id"),
+    ],
+  })
+    .select("_id name employeeCode attendanceMode")
+    .lean();
+  const employeeById = new Map(
+    employees.map((employee) => [employee._id.toString(), employee]),
+  );
+  const match = identifyFaceProfile(
+    profiles
+      .filter((profile) => employeeById.has(profile.employeeId.toString()))
+      .map((profile) => ({
+        employeeId: profile.employeeId.toString(),
+        embedding: profile.embedding,
+      })),
+    frames.flatMap((frame) => (frame.embedding ? [frame.embedding] : [])),
+  );
+  const employee = match ? employeeById.get(match.employeeId) : undefined;
+  if (!employee) {
+    throw {
+      statusCode: 403,
+      apiCode: "FACE_NOT_MATCHED",
+      message:
+        "The face could not be uniquely matched to an active, enrolled employee. Try again or contact HR.",
+    };
+  }
+
+  let location;
+  let locationConsentAt;
+  if (employee.attendanceMode === "FACE_WITH_LOCATION") {
+    if (
+      req.body?.locationConsent !== "true" &&
+      req.body?.locationConsent !== true
+    ) {
+      throw {
+        statusCode: 400,
+        message:
+          "This employee's attendance settings require explicit location tracking consent",
+      };
+    }
+    location = geofenceLocation;
+    locationConsentAt = new Date();
+  }
+
+  const { record, action } = await recordVerifiedFacePunch({
+    tenantId: req.user.tenantId,
+    employeeId: employee._id.toString(),
+    image: uploadedFrames[2].buffer,
+    location:
+      employee.attendanceMode === "FACE_WITH_LOCATION" ? location : undefined,
+    geofenceLocation,
+    locationConsentAt,
+  });
+  const punchedAt =
+    action === "PUNCH_IN" ? record.punchInTime : record.punchOutTime;
+  res.set("Cache-Control", "private, no-store");
+  res.status(200).json({
+    success: true,
+    data: {
+      employee: {
+        name: employee.name,
+        employeeCode: employee.employeeCode,
+      },
+      action,
+      punchedAt,
+    },
+  });
 };
 
 export const guideFaceAttendance = async (req, res) => {

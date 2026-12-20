@@ -40,6 +40,17 @@ export interface FaceCameraGuidance {
   message: string;
 }
 
+export interface AttendanceKioskStatus {
+  attendanceLocked: boolean;
+  nonWorkingDay: TodayAttendanceData["nonWorkingDay"];
+}
+
+export interface KioskFacePunchResult {
+  employee: { name: string; employeeCode: string };
+  action: "PUNCH_IN" | "PUNCH_OUT";
+  punchedAt: string;
+}
+
 export interface AttendanceSelfieConsent {
   consented: boolean;
   consentedAt: string | null;
@@ -295,6 +306,49 @@ export const attendanceService = {
       throw new Error("The attendance location history response was invalid.");
     }
     return data as AttendanceLocationHistory;
+  },
+  getKioskStatus: async (): Promise<AttendanceKioskStatus> => {
+    const data = (await api.get("/api/attendance/kiosk/status")).data?.data;
+    if (
+      typeof data?.attendanceLocked !== "boolean" ||
+      (data.nonWorkingDay !== null &&
+        data.nonWorkingDay?.type !== "SUNDAY" &&
+        data.nonWorkingDay?.type !== "HOLIDAY")
+    ) {
+      throw new Error("The attendance kiosk status response was invalid.");
+    }
+    return data as AttendanceKioskStatus;
+  },
+  createKioskFaceChallenge: async (): Promise<FaceAttendanceChallenge> => {
+    return (
+      await api.post("/api/attendance/kiosk/face-challenge")
+    ).data.data as FaceAttendanceChallenge;
+  },
+  punchWithKioskFace: async (
+    challengeId: string,
+    frames: Blob[],
+    locationConsent: boolean,
+    location: GeoLocation,
+  ): Promise<KioskFacePunchResult> => {
+    const formData = new FormData();
+    formData.append("consent", "true");
+    formData.append("locationConsent", String(locationConsent));
+    formData.append("challengeId", challengeId);
+    frames.forEach((frame, index) => {
+      formData.append("frames", frame, `kiosk-face-${index + 1}.jpg`);
+    });
+    formData.append("location", JSON.stringify(location));
+    const data = (await api.post("/api/attendance/kiosk/face-punch", formData))
+      .data?.data;
+    if (
+      typeof data?.employee?.name !== "string" ||
+      typeof data?.employee?.employeeCode !== "string" ||
+      (data.action !== "PUNCH_IN" && data.action !== "PUNCH_OUT") ||
+      typeof data.punchedAt !== "string"
+    ) {
+      throw new Error("The face attendance kiosk response was invalid.");
+    }
+    return data as KioskFacePunchResult;
   },
   setLocationTrackingConsent: async (consent: boolean): Promise<void> => {
     await api.post("/api/attendance/location-consent", { consent });

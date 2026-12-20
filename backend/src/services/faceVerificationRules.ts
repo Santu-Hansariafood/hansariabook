@@ -28,12 +28,58 @@ export const calculateFaceSimilarity = (first: number[], second: number[]) => {
 };
 
 export const faceMatchThreshold = 0.2;
+export const faceKioskMatchThreshold = 0.5;
+export const faceMatchUniquenessMargin = 0.15;
 
 export const meetsFaceMatchThreshold = (similarities: number[]) =>
   similarities.some(
     (similarity) =>
       Number.isFinite(similarity) && similarity >= faceMatchThreshold,
   );
+
+export const identifyFaceProfile = <
+  T extends { embedding: number[] },
+>(
+  profiles: T[],
+  descriptors: number[][],
+): T | null => {
+  const validDescriptors = descriptors.filter(
+    (descriptor) =>
+      descriptor.length === 128 && descriptor.every(Number.isFinite),
+  );
+  if (validDescriptors.length < 2) return null;
+
+  const rankedProfiles = profiles
+    .filter(
+      (profile) =>
+        profile.embedding.length === 128 &&
+        profile.embedding.every(Number.isFinite),
+    )
+    .map((profile) => {
+      const scores = validDescriptors
+        .map((descriptor) =>
+          calculateFaceSimilarity(profile.embedding, descriptor),
+        )
+        .sort((first, second) => second - first);
+      return {
+        profile,
+        score: (scores[0] + scores[1]) / 2,
+      };
+    })
+    .sort((first, second) => second.score - first.score);
+
+  const best = rankedProfiles[0];
+  const secondBest = rankedProfiles[1];
+  if (
+    !best ||
+    best.score < faceKioskMatchThreshold ||
+    (secondBest &&
+      best.score - secondBest.score < faceMatchUniquenessMargin)
+  ) {
+    return null;
+  }
+  return best.profile;
+};
 
 export const getFaceCameraGuidance = (
   faces: FaceCameraBounds[],

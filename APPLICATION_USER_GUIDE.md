@@ -186,6 +186,28 @@ requires the employee to keep the app open and stops at punch-out or when
 consent is withdrawn. No office location needs to be configured. The route
 distance is an estimate between GPS samples, not road distance.
 
+### Use the shared face attendance kiosk
+
+1. Open `/lens` on the shared attendance device and sign in with an admin or HR
+   account. The kiosk opens without the rest of the admin navigation.
+2. The employee at the camera must accept the face-identification and
+   attendance-photo notice, then choose **Start face scan**.
+3. Follow the countdown prompts to look at the camera, move your head, and
+   return to center. The kiosk captures the frames automatically, identifies
+   the employee from active enrolled face profiles, and records punch-in or
+   punch-out.
+4. Employees configured for location attendance must also consent to location
+   tracking. The office geofence and Sunday/holiday restrictions still apply.
+
+The kiosk requires a fresh GPS fix when `/lens` opens and before each punch.
+When an office boundary is configured, the fix is checked against its geofence.
+Continuous employee movement tracking remains subject to employee location
+consent and is not provided by the shared kiosk device.
+
+Only the final punch photo is retained as attendance evidence, for up to 90
+days. Unknown or ambiguous faces are not punched; ask an admin to enroll or
+update the employee's face profile.
+
 ### Use the attendance station
 
 The **Face attendance** / **Attendance station** page is intended for a shared

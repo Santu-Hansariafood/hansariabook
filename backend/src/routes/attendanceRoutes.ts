@@ -16,6 +16,9 @@ import {
   updateAttendanceSelfieConsent,
   reviewAttendanceSelfie,
   createFaceAttendanceChallenge,
+  getAttendanceKioskStatus,
+  createKioskFaceChallenge,
+  punchWithKioskFace,
   guideFaceAttendance,
   recordAttendanceLocation,
   getAttendanceLocationHistory,
@@ -68,6 +71,39 @@ router.get(
   "/location-history",
   authorize("admin", "hr"),
   getAttendanceLocationHistory,
+);
+router.get(
+  "/kiosk/status",
+  authorize("admin", "hr"),
+  getAttendanceKioskStatus,
+);
+router.post(
+  "/kiosk/face-challenge",
+  authorize("admin", "hr"),
+  createKioskFaceChallenge,
+);
+router.post(
+  "/kiosk/face-punch",
+  authorize("admin", "hr"),
+  (req, res, next) => {
+    faceImageUpload.array("frames", 3)(req, res, (error) => {
+      if (error?.code === "LIMIT_FILE_SIZE") {
+        return next({
+          statusCode: 413,
+          message: "Each face scan frame must be smaller than 2 MB",
+        });
+      }
+      if (error instanceof multer.MulterError) {
+        return next({
+          statusCode: 400,
+          message: "Invalid face scan image upload",
+        });
+      }
+      if (error) return next(error);
+      next();
+    });
+  },
+  punchWithKioskFace,
 );
 router.get("/location-status", getLocationTrackingStatus);
 router.post("/location-consent", updateAttendanceLocationConsent);

@@ -19,6 +19,13 @@ const getHomePath = (role: string) =>
       ? "/admin"
       : "/dashboard";
 
+const getPostLoginPath = (state: unknown, role: string) => {
+  const from = (state as { from?: string } | null)?.from;
+  return from === "/lens" && (role === "admin" || role === "hr")
+    ? from
+    : getHomePath(role);
+};
+
 const getAccessContext = () => {
   const host = window.location.hostname.toLowerCase();
   if (host === "sup" || host.startsWith("sup.") || host === "sup.localhost") {
@@ -90,8 +97,7 @@ const Login = () => {
   }, []);
 
   if (isInitialized && user) {
-    const redirectTo =
-      (location.state as { from?: string })?.from || getHomePath(user.role);
+    const redirectTo = getPostLoginPath(location.state, user.role);
     return <Navigate to={redirectTo} replace />;
   }
 
@@ -127,7 +133,9 @@ const Login = () => {
       if (effectiveMode === "password") {
         const loggedInUser = await login(email, password);
         showToast("Logged in successfully!", "success");
-        navigate(getHomePath(loggedInUser.role), { replace: true });
+        navigate(getPostLoginPath(location.state, loggedInUser.role), {
+          replace: true,
+        });
         return;
       }
 
@@ -142,7 +150,9 @@ const Login = () => {
       );
       setSession(token, loggedInUser);
       showToast("Logged in successfully!", "success");
-      navigate(getHomePath(loggedInUser.role), { replace: true });
+      navigate(getPostLoginPath(location.state, loggedInUser.role), {
+        replace: true,
+      });
     } catch (error) {
       const message = extractErrorMessage(error);
       setFormError(message);

@@ -30,6 +30,7 @@ const AttendanceLocationHistory = lazy(
 const LeaveApprovals = lazy(() => import("./pages/admin/LeaveApprovals"));
 const LeaveBalances = lazy(() => import("./pages/admin/LeaveBalances"));
 const AttendanceKiosk = lazy(() => import("./pages/admin/AttendanceKiosk"));
+const AttendanceLens = lazy(() => import("./pages/admin/AttendanceLens"));
 const OvertimeTimesheetPage = lazy(
   () => import("./pages/employee/OvertimeTimesheetPage"),
 );
@@ -159,6 +160,10 @@ function App() {
             path="/employee-exit-policy"
             element={<LegalPolicyPage slug="employee-exit-policy" />}
           />
+
+          <Route element={<ProtectedRoute />}>
+            <Route path="/lens" element={<AttendanceLens />} />
+          </Route>
 
           <Route element={<ProtectedRoute />}>
             <Route element={<AppLayout />}>
