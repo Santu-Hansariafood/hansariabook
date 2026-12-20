@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  calculateTravelDistance,
   getDistanceInMeters,
   shouldRecordLocation,
 } from "./locationTracking";
@@ -13,6 +14,20 @@ describe("getDistanceInMeters", () => {
     expect(
       getDistanceInMeters({ lat: 0, lng: 0 }, { lat: 0, lng: 0.0045 }),
     ).toBeLessThan(501);
+  });
+});
+
+describe("calculateTravelDistance", () => {
+  it("adds each measured leg of the route", () => {
+    expect(calculateTravelDistance([])).toBe(0);
+    expect(calculateTravelDistance([{ lat: 0, lng: 0 }])).toBe(0);
+    expect(
+      calculateTravelDistance([
+        { lat: 0, lng: 0 },
+        { lat: 0, lng: 0.001 },
+        { lat: 0, lng: 0.002 },
+      ]),
+    ).toBeGreaterThan(220);
   });
 });
 

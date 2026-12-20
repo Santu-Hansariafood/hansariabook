@@ -23,6 +23,15 @@ export const getDistanceInMeters = (
   );
 };
 
+export const calculateTravelDistance = (
+  points: readonly GeoLocation[],
+) =>
+  points.slice(1).reduce(
+    (distance, point, index) =>
+      distance + getDistanceInMeters(points[index], point),
+    0,
+  );
+
 export const shouldRecordLocation = (
   previous: GeoLocation | null,
   previousAt: number,

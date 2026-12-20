@@ -24,6 +24,9 @@ const CompanyBranding = lazy(() => import("./pages/admin/CompanyBranding"));
 const EmployeeList = lazy(() => import("./pages/admin/EmployeeList"));
 const HRManagement = lazy(() => import("./pages/admin/HRManagement"));
 const AttendanceSummary = lazy(() => import("./pages/admin/AttendanceSummary"));
+const AttendanceLocationHistory = lazy(
+  () => import("./pages/admin/AttendanceLocationHistory"),
+);
 const LeaveApprovals = lazy(() => import("./pages/admin/LeaveApprovals"));
 const LeaveBalances = lazy(() => import("./pages/admin/LeaveBalances"));
 const AttendanceKiosk = lazy(() => import("./pages/admin/AttendanceKiosk"));
@@ -183,6 +186,10 @@ function App() {
               <Route path="/admin/employees" element={<EmployeeList />} />
               <Route path="/admin/hr" element={<HRManagement />} />
               <Route path="/admin/attendance" element={<AttendanceSummary />} />
+              <Route
+                path="/admin/attendance/locations"
+                element={<AttendanceLocationHistory />}
+              />
               <Route
                 path="/admin/attendance/kiosk"
                 element={<AttendanceKiosk />}

@@ -39,6 +39,7 @@ import {
   assertPunchAllowed,
   getNonWorkingDay,
 } from "../utils/nonWorkingDay";
+import { buildAttendanceRoutePoints } from "../utils/attendanceLocationHistory";
 import {
   OFFICE_GEOFENCE_RADIUS_METERS,
   readGeoLocation,
@@ -1002,6 +1003,62 @@ export const recordAttendanceLocation = async (req, res) => {
     };
   }
   res.status(200).json({ success: true, data: { recorded: true } });
+};
+
+export const getAttendanceLocationHistory = async (req, res) => {
+  const { date, employeeId } = req.query;
+  if (typeof date !== "string" || !isValidDateOnly(date)) {
+    throw { statusCode: 400, message: "A valid location history date is required" };
+  }
+  if (typeof employeeId !== "string" || !employeeId) {
+    throw { statusCode: 400, message: "An employee is required" };
+  }
+  assertEmployeeAccess(req.user, employeeId);
+
+  const employee = await Employee.findOne({
+    _id: employeeId,
+    tenantId: req.user.tenantId,
+  })
+    .select("_id name employeeCode")
+    .lean();
+  if (!employee) {
+    throw { statusCode: 404, message: "Employee not found" };
+  }
+
+  const businessDate = getIndiaBusinessDate(
+    new Date(`${date}T12:00:00.000Z`),
+  );
+  const record = await AttendanceRecord.findOne({
+    tenantId: req.user.tenantId,
+    employeeId,
+    date: businessDate,
+  })
+    .select(
+      "punchInTime punchOutTime punchInLocation punchOutLocation locationTrackingConsentAt locationTrackingConsentRevokedAt locationUpdates",
+    )
+    .lean();
+
+  const routePoints = buildAttendanceRoutePoints(record);
+
+  res.set("Cache-Control", "private, no-store");
+  res.status(200).json({
+    success: true,
+    data: {
+      employee,
+      date,
+      attendance: record
+        ? {
+            punchInTime: record.punchInTime,
+            punchOutTime: record.punchOutTime,
+            locationTrackingConsentAt:
+              record.locationTrackingConsentAt ?? null,
+            locationTrackingConsentRevokedAt:
+              record.locationTrackingConsentRevokedAt ?? null,
+            routePoints,
+          }
+        : null,
+    },
+  });
 };
 
 export const getLocationTrackingStatus = async (req, res) => {

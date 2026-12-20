@@ -18,6 +18,7 @@ import {
   createFaceAttendanceChallenge,
   guideFaceAttendance,
   recordAttendanceLocation,
+  getAttendanceLocationHistory,
   getLocationTrackingStatus,
   updateAttendanceLocationConsent,
   getMusterRoll,
@@ -63,6 +64,11 @@ router.post(
   punchWithSelfie,
 );
 router.post("/location-update", recordAttendanceLocation);
+router.get(
+  "/location-history",
+  authorize("admin", "hr"),
+  getAttendanceLocationHistory,
+);
 router.get("/location-status", getLocationTrackingStatus);
 router.post("/location-consent", updateAttendanceLocationConsent);
 router.post("/face-challenge", createFaceAttendanceChallenge);

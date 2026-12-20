@@ -148,6 +148,24 @@ export interface GeoLocation {
   accuracy?: number;
 }
 
+export interface AttendanceLocationRoutePoint extends GeoLocation {
+  capturedAt: string;
+  recordedAt: string;
+  source: "punch-in" | "tracking" | "punch-out";
+}
+
+export interface AttendanceLocationHistory {
+  employee: Pick<Employee, "_id" | "name" | "employeeCode">;
+  date: string;
+  attendance: {
+    punchInTime?: string;
+    punchOutTime?: string;
+    locationTrackingConsentAt: string | null;
+    locationTrackingConsentRevokedAt: string | null;
+    routePoints: AttendanceLocationRoutePoint[];
+  } | null;
+}
+
 export interface AttendanceLocationTrackingStatus {
   active: boolean;
   punchInTime?: string;

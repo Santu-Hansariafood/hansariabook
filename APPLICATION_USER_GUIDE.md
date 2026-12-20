@@ -172,6 +172,20 @@ the list.
 4. Download the Excel register by selecting an export month and choosing
    **Download Excel**.
 
+### Review employee location history
+
+1. Open **Employee locations** under Attendance.
+2. Select an employee and attendance date, then choose **View route**.
+3. Review the consented punch and movement points in time order, their
+   coordinates, and the estimated straight-line distance between recorded
+   points. Use **View map** for a point's map location.
+
+Location tracking is available only for employees whose attendance settings
+enable location and who consent to tracking during their shift. Tracking
+requires the employee to keep the app open and stops at punch-out or when
+consent is withdrawn. No office location needs to be configured. The route
+distance is an estimate between GPS samples, not road distance.
+
 ### Use the attendance station
 
 The **Face attendance** / **Attendance station** page is intended for a shared

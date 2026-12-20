@@ -58,6 +58,11 @@ const adminNav: NavItem[] = [
     icon: CalendarDays,
     end: true,
   },
+  {
+    title: "Employee locations",
+    path: "/admin/attendance/locations",
+    icon: MapPin,
+  },
   { title: "Face attendance", path: "/admin/attendance/kiosk", icon: ScanFace },
   { title: "Meetings", path: "/admin/meetings", icon: Video },
   {

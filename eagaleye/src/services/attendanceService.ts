@@ -1,6 +1,7 @@
 import { api } from "./api";
 import type {
   AttendanceRecord,
+  AttendanceLocationHistory,
   AttendanceLocationTrackingStatus,
   AttendanceSummary,
   GeoLocation,
@@ -276,6 +277,25 @@ export const attendanceService = {
       return (await api.get("/api/attendance/location-status")).data.data as
         AttendanceLocationTrackingStatus;
     },
+  getLocationHistory: async (
+    employeeId: string,
+    date: string,
+  ): Promise<AttendanceLocationHistory> => {
+    const data = (
+      await api.get("/api/attendance/location-history", {
+        params: { employeeId, date },
+      })
+    ).data?.data;
+    if (
+      !data?.employee ||
+      data.date !== date ||
+      (data.attendance !== null &&
+        !Array.isArray(data.attendance?.routePoints))
+    ) {
+      throw new Error("The attendance location history response was invalid.");
+    }
+    return data as AttendanceLocationHistory;
+  },
   setLocationTrackingConsent: async (consent: boolean): Promise<void> => {
     await api.post("/api/attendance/location-consent", { consent });
   },
