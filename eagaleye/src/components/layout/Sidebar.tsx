@@ -15,6 +15,7 @@ import {
   UserPlus,
   Video,
   Building2,
+  MapPin,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
@@ -85,6 +86,7 @@ const adminNav: NavItem[] = [
 
 const companyBrandingNav: NavItem[] = [
   { title: "Business branding", path: "/admin/branding", icon: Building2 },
+  { title: "Office location", path: "/admin/office-location", icon: MapPin },
 ];
 
 const companyManagementNav: NavItem[] = [

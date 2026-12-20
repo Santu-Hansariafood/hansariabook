@@ -24,6 +24,7 @@ import LoginOtp from '../models/LoginOtp';
 import Meeting from '../models/Meeting';
 import OvertimeTimesheet from '../models/OvertimeTimesheet';
 import OfficePolicy from '../models/OfficePolicy';
+import OfficeLocation from '../models/OfficeLocation';
 import PayrollImportBatch from '../models/PayrollImportBatch';
 import PayrollRun from '../models/PayrollRun';
 import Payslip from '../models/Payslip';
@@ -60,6 +61,7 @@ const indexedModels = [
   Meeting,
   OvertimeTimesheet,
   OfficePolicy,
+  OfficeLocation,
   PayrollImportBatch,
   PayrollRun,
   Payslip,

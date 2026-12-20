@@ -12,6 +12,7 @@ import { attendanceService } from "../../services/attendanceService";
 import { employeeService } from "../../services/employeeService";
 import { captureFaceSnapshot } from "../../utils/faceRecognition";
 import { extractErrorMessage } from "../../utils/errorHandler";
+import { getDistanceInMeters } from "../../utils/locationTracking";
 import { useVisibleInterval } from "../../hooks/useVisibleInterval";
 import type {
   AttendanceMode,
@@ -49,7 +50,7 @@ const getCurrentLocation = (): Promise<GeoLocation> =>
         reject(
           new Error(
             locationError.code === locationError.PERMISSION_DENIED
-              ? "Location permission was denied. Allow location access to use selfie attendance with location."
+              ? "Location permission was denied. Allow location access to check your distance from the office."
               : "Unable to get your current location. Check device location services and try again.",
           ),
         ),
@@ -75,6 +76,17 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
   const [isAttendanceLocked, setIsAttendanceLocked] = useState(false);
   const [nonWorkingDay, setNonWorkingDay] =
     useState<TodayAttendanceData["nonWorkingDay"]>(null);
+  const [officeLocationRequired, setOfficeLocationRequired] = useState(false);
+  const [officeLocationRadiusMeters, setOfficeLocationRadiusMeters] =
+    useState(500);
+  const [officeLocation, setOfficeLocation] =
+    useState<TodayAttendanceData["officeLocation"]>(null);
+  const [insideOfficeGeofence, setInsideOfficeGeofence] = useState<
+    boolean | null
+  >(null);
+  const [isCheckingOfficeLocation, setIsCheckingOfficeLocation] =
+    useState(false);
+  const [officeLocationMessage, setOfficeLocationMessage] = useState("");
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isOpeningCamera, setIsOpeningCamera] = useState(false);
@@ -113,6 +125,11 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
       if (punchInProgressRef.current) return;
       setIsAttendanceLocked(attendance.attendanceLocked);
       setNonWorkingDay(attendance.nonWorkingDay);
+      setOfficeLocationRequired(
+        allowFace && attendance.officeLocationRequired,
+      );
+      setOfficeLocationRadiusMeters(attendance.officeLocationRadiusMeters);
+      setOfficeLocation(attendance.officeLocation);
       const signature = getAttendanceSignature(currentRecord);
       const hasChanged = signature !== attendanceSignatureRef.current;
       attendanceSignatureRef.current = signature;
@@ -128,7 +145,7 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
     } finally {
       attendanceRefreshInProgressRef.current = false;
     }
-  }, [employeeId]);
+  }, [allowFace, employeeId]);
 
   useVisibleInterval(() => {
     void refreshAttendance();
@@ -154,6 +171,13 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
           attendanceResult.value;
         setIsAttendanceLocked(attendanceLocked);
         setNonWorkingDay(attendanceResult.value.nonWorkingDay);
+        setOfficeLocationRequired(
+          allowFace && attendanceResult.value.officeLocationRequired,
+        );
+        setOfficeLocationRadiusMeters(
+          attendanceResult.value.officeLocationRadiusMeters,
+        );
+        setOfficeLocation(attendanceResult.value.officeLocation);
         attendanceSignatureRef.current =
           getAttendanceSignature(currentRecord);
         setRecord(currentRecord);
@@ -184,6 +208,11 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
     void videoRef.current.play();
   }, [cameraStream]);
 
+  useEffect(() => {
+    setInsideOfficeGeofence(null);
+    setOfficeLocationMessage("");
+  }, [officeLocation?.lat, officeLocation?.lng]);
+
   useEffect(
     () => () => {
       cameraStreamRef.current?.getTracks().forEach((track) => track.stop());
@@ -194,6 +223,38 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
   useEffect(() => {
     if (isAttendanceLocked || nonWorkingDay) stopCamera();
   }, [isAttendanceLocked, nonWorkingDay, stopCamera]);
+
+  const checkOfficeLocation = async () => {
+    if (!officeLocation) {
+      setInsideOfficeGeofence(false);
+      setOfficeLocationMessage(
+        "The office location is unavailable. Contact your administrator.",
+      );
+      return false;
+    }
+
+    setIsCheckingOfficeLocation(true);
+    setInsideOfficeGeofence(null);
+    setOfficeLocationMessage("Checking your location...");
+    try {
+      const currentLocation = await getCurrentLocation();
+      const distance = getDistanceInMeters(currentLocation, officeLocation);
+      const isInside = distance <= officeLocationRadiusMeters;
+      setInsideOfficeGeofence(isInside);
+      setOfficeLocationMessage(
+        isInside
+          ? `You're within ${officeLocationRadiusMeters} meters of the office.`
+          : `You're about ${Math.ceil(distance)} meters away. Move within ${officeLocationRadiusMeters} meters to enable the camera.`,
+      );
+      return isInside;
+    } catch (locationError) {
+      setInsideOfficeGeofence(false);
+      setOfficeLocationMessage(extractErrorMessage(locationError));
+      return false;
+    } finally {
+      setIsCheckingOfficeLocation(false);
+    }
+  };
 
   const performManualPunch = async () => {
     if (
@@ -213,8 +274,10 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
           "Confirm location collection before punching in or out.",
         );
       }
+      const isPunchOut = Boolean(record?.punchInTime);
       const location =
-        attendanceMode === "FACE_WITH_LOCATION"
+        attendanceMode === "FACE_WITH_LOCATION" ||
+        (!isPunchOut && officeLocationRequired)
           ? await getCurrentLocation()
           : undefined;
       const hasLocationConsent =
@@ -273,6 +336,10 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
       if (!attendanceMode) {
         setError("Unable to load your attendance settings. Try again.");
         return;
+      }
+      if (officeLocationRequired && !record?.punchInTime) {
+        const isInsideOffice = await checkOfficeLocation();
+        if (!isInsideOffice) return;
       }
       if (!navigator.mediaDevices?.getUserMedia) {
         setError(
@@ -334,7 +401,8 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
       setIsPunching(true);
       punchInProgressRef.current = true;
       const pendingLocation =
-        attendanceMode === "FACE_WITH_LOCATION"
+        attendanceMode === "FACE_WITH_LOCATION" ||
+        (!record?.punchInTime && officeLocationRequired)
           ? getCurrentLocation().then(
               (value) => ({ value, error: null as unknown }),
               (locationError) => ({ value: undefined, error: locationError }),
@@ -491,6 +559,33 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
             This station entry is approved.
           </p>
         )}
+        {officeLocationRequired && !isPunchedIn && !isPunchedOut && (
+          <div className="space-y-3 rounded-xl bg-secondary-50 px-4 py-3 text-sm text-secondary-800 dark:bg-secondary-500/10 dark:text-secondary-200">
+            <p>
+              Punch-in is available only within {officeLocationRadiusMeters}{" "}
+              meters of the office. The camera stays disabled until your
+              location is checked inside this area. This proximity check is not
+              saved as attendance location.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void checkOfficeLocation()}
+              isLoading={isCheckingOfficeLocation}
+              disabled={
+                isLoading ||
+                isAttendanceLocked ||
+                Boolean(nonWorkingDay) ||
+                Boolean(cameraStream)
+              }
+            >
+              Check office location
+            </Button>
+            {officeLocationMessage && (
+              <p role="status">{officeLocationMessage}</p>
+            )}
+          </div>
+        )}
         {isAttendanceLocked && (
           <p
             className="rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
@@ -563,10 +658,14 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
                   isLoading ||
                   isOpeningCamera ||
                   isPunching ||
+                  isCheckingOfficeLocation ||
                   isAttendanceLocked ||
                   nonWorkingDay !== null ||
                   !attendanceMode ||
-                  !selfieConsent
+                  !selfieConsent ||
+                  (officeLocationRequired &&
+                    !isPunchedIn &&
+                    insideOfficeGeofence !== true)
                 }
               >
                 <Camera className="h-4 w-4" aria-hidden="true" />

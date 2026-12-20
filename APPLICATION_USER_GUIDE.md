@@ -67,7 +67,12 @@ and available payslips. Use its shortcuts to reach common actions.
 ### Record attendance
 
 1. Open **Attendance**.
+   The **Scan** shortcut and punch actions are unavailable on Sundays and
+   company holidays.
 2. Read and confirm the selfie-attendance notice before opening the camera.
+   If the company has configured an office location, use **Check office
+   location** and allow device location access. The selfie camera stays
+   disabled until your device is detected within 500 meters of that office.
 3. If location tracking is enabled for your attendance mode, review and confirm
    its separate consent when asked. Location permission must also be allowed
    by the device.
@@ -229,8 +234,10 @@ Payroll register upload and HR account registration are administrator-only.
   user are automatically assigned to that HR account. These assignments are
   company-specific for HR accounts that belong to multiple companies.
 - **Company settings:** Use the available company management, branding,
-  holidays, office policy, and meeting tools to maintain company information
-  and communicate applicable rules.
+  holidays, office location, office policy, and meeting tools to maintain
+  company information and communicate applicable rules. Set the office
+  coordinates under **Office location**; employee punch-in is then restricted
+  to a 500-meter radius. Punch-out is not restricted by the office geofence.
 
 ## 6. Good practices and troubleshooting
 
@@ -266,4 +273,5 @@ Payroll register upload and HR account registration are administrator-only.
 | Review attendance, selfies, and station approvals | Attendance | HR, administrator |
 | Record shared-device attendance | Face attendance / Attendance station | HR, administrator |
 | Approve leave and overtime | Leave Approvals / Overtime Approvals | HR, administrator |
+| Set office geofence location | Office location | Administrator |
 | Register HR accounts and manage payroll | HR accounts / Payroll register | Administrator |

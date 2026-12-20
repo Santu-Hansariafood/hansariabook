@@ -1,5 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { shouldRecordLocation } from "./locationTracking";
+import {
+  getDistanceInMeters,
+  shouldRecordLocation,
+} from "./locationTracking";
+
+describe("getDistanceInMeters", () => {
+  it("calculates proximity in meters", () => {
+    expect(getDistanceInMeters({ lat: 0, lng: 0 }, { lat: 0, lng: 0 })).toBe(0);
+    expect(
+      getDistanceInMeters({ lat: 0, lng: 0 }, { lat: 0, lng: 0.0045 }),
+    ).toBeGreaterThan(499);
+    expect(
+      getDistanceInMeters({ lat: 0, lng: 0 }, { lat: 0, lng: 0.0045 }),
+    ).toBeLessThan(501);
+  });
+});
 
 describe("shouldRecordLocation", () => {
   it("records the first location and meaningful movement", () => {

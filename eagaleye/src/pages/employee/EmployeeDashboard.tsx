@@ -36,6 +36,7 @@ import type {
   LeaveRequest,
   Payslip,
   SalaryStructure,
+  TodayAttendanceData,
   UpcomingBirthday,
 } from "../../types";
 
@@ -168,6 +169,8 @@ const EmployeeDashboard = () => {
   const [payslips, setPayslips] = useState<Payslip[]>([]);
   const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>([]);
   const [attendance, setAttendance] = useState<AttendanceRecord | null>(null);
+  const [nonWorkingDay, setNonWorkingDay] =
+    useState<TodayAttendanceData["nonWorkingDay"]>(null);
   const [recentScans, setRecentScans] = useState<AttendanceRecord[]>([]);
   const [holidaySummary, setHolidaySummary] = useState<HolidaySummary | null>(
     null,
@@ -297,6 +300,7 @@ const EmployeeDashboard = () => {
             }
           : null;
         setAttendance(attendanceRecord);
+        setNonWorkingDay(attendanceData.nonWorkingDay);
         attendanceSnapshotRef.current = attendanceRecord
           ? [
               attendanceRecord._id,
@@ -335,6 +339,7 @@ const EmployeeDashboard = () => {
     attendanceRefreshInProgress.current = true;
     try {
       const attendance = await attendanceService.getTodayRecord(employeeId);
+      setNonWorkingDay(attendance.nonWorkingDay);
       const currentRecord = attendance.record
         ? {
             ...attendance.record,
@@ -539,30 +544,61 @@ const EmployeeDashboard = () => {
           <section aria-label="Quick access" className="space-y-3">
             <h2 className="page-kicker">Quick access</h2>
             <div className="grid grid-cols-4 gap-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-6">
-              {employeeShortcuts.map((item) => (
-                <Link
-                  key={item.path}
-                  to={item.path}
-                  aria-label={`${item.title}: ${item.description}`}
-                  title={item.title}
-                  className="surface group flex flex-col gap-3 p-4 transition duration-200 hover:-translate-y-0.5 hover:border-secondary-400 active:scale-95 max-sm:min-h-[76px] max-sm:items-center max-sm:justify-center max-sm:gap-1.5 max-sm:rounded-2xl max-sm:p-2 max-sm:text-center max-sm:shadow-lg max-sm:shadow-primary-950/10 max-sm:ring-1 max-sm:ring-white/70 max-sm:hover:-translate-y-0.5 max-sm:hover:shadow-xl max-sm:active:translate-y-0.5 max-sm:active:scale-[0.97]"
-                >
-                  <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-50 text-primary-700 transition-colors duration-200 group-hover:bg-primary-900 group-hover:text-secondary-200 dark:bg-night-panel dark:text-ink-soft dark:group-hover:bg-primary-600 dark:group-hover:text-secondary-100 max-sm:h-10 max-sm:w-10 max-sm:rounded-xl max-sm:bg-gradient-to-br max-sm:from-white max-sm:to-secondary-100 max-sm:shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_5px_10px_-5px_rgba(15,23,42,0.35)] dark:max-sm:from-night-panel dark:max-sm:to-night-raised">
-                    <item.icon
-                      className="h-6 w-6 max-sm:h-5 max-sm:w-5"
-                      aria-hidden="true"
-                    />
-                  </span>
-                  <span className="min-w-0 max-sm:sr-only">
-                    <span className="block text-sm font-semibold text-primary-900 dark:text-ink">
-                      {item.title}
+              {employeeShortcuts.map((item) => {
+                const scanUnavailable =
+                  item.title === "Scan" && nonWorkingDay !== null;
+                const unavailabilityMessage =
+                  nonWorkingDay?.type === "HOLIDAY"
+                    ? `${nonWorkingDay.name} is a holiday. Attendance scan is unavailable.`
+                    : "Attendance scan is unavailable on Sunday.";
+                const className =
+                  "surface group flex flex-col gap-3 p-4 transition duration-200 hover:-translate-y-0.5 hover:border-secondary-400 active:scale-95 max-sm:min-h-[76px] max-sm:items-center max-sm:justify-center max-sm:gap-1.5 max-sm:rounded-2xl max-sm:p-2 max-sm:text-center max-sm:shadow-lg max-sm:shadow-primary-950/10 max-sm:ring-1 max-sm:ring-white/70 max-sm:hover:-translate-y-0.5 max-sm:hover:shadow-xl max-sm:active:translate-y-0.5 max-sm:active:scale-[0.97]";
+                const content = (
+                  <>
+                    <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-50 text-primary-700 transition-colors duration-200 group-hover:bg-primary-900 group-hover:text-secondary-200 dark:bg-night-panel dark:text-ink-soft dark:group-hover:bg-primary-600 dark:group-hover:text-secondary-100 max-sm:h-10 max-sm:w-10 max-sm:rounded-xl max-sm:bg-gradient-to-br max-sm:from-white max-sm:to-secondary-100 max-sm:shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_5px_10px_-5px_rgba(15,23,42,0.35)] dark:max-sm:from-night-panel dark:max-sm:to-night-raised">
+                      <item.icon
+                        className="h-6 w-6 max-sm:h-5 max-sm:w-5"
+                        aria-hidden="true"
+                      />
                     </span>
-                    <span className="mt-0.5 block text-xs leading-snug text-primary-500 dark:text-ink-muted max-sm:hidden">
-                      {item.description}
+                    <span className="min-w-0 max-sm:sr-only">
+                      <span className="block text-sm font-semibold text-primary-900 dark:text-ink">
+                        {item.title}
+                      </span>
+                      <span className="mt-0.5 block text-xs leading-snug text-primary-500 dark:text-ink-muted max-sm:hidden">
+                        {item.description}
+                      </span>
                     </span>
-                  </span>
-                </Link>
-              ))}
+                  </>
+                );
+
+                if (scanUnavailable) {
+                  return (
+                    <button
+                      key={item.path}
+                      type="button"
+                      disabled
+                      aria-label={unavailabilityMessage}
+                      title={unavailabilityMessage}
+                      className={`${className} cursor-not-allowed opacity-50`}
+                    >
+                      {content}
+                    </button>
+                  );
+                }
+
+                return (
+                  <Link
+                    key={item.path}
+                    to={item.path}
+                    aria-label={`${item.title}: ${item.description}`}
+                    title={item.title}
+                    className={className}
+                  >
+                    {content}
+                  </Link>
+                );
+              })}
             </div>
           </section>
 

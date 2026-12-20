@@ -35,6 +35,7 @@ const PayslipDesigner = lazy(() => import("./pages/admin/PayslipDesigner"));
 const PayrollImport = lazy(() => import("./pages/admin/PayrollImport"));
 const Holidays = lazy(() => import("./pages/admin/Holidays"));
 const OfficePolicy = lazy(() => import("./pages/admin/OfficePolicy"));
+const OfficeLocation = lazy(() => import("./pages/admin/OfficeLocation"));
 const Meetings = lazy(() => import("./pages/admin/Meetings"));
 const AssetsManagement = lazy(
   () => import("./pages/admin/AssetsManagement"),
@@ -99,6 +100,15 @@ const CompanyBrandingRoute = () => {
   const { user } = useAuth();
   return user?.role === "admin" ? (
     <CompanyBranding />
+  ) : (
+    <Navigate to="/admin" replace />
+  );
+};
+
+const OfficeLocationRoute = () => {
+  const { user } = useAuth();
+  return user?.role === "admin" ? (
+    <OfficeLocation />
   ) : (
     <Navigate to="/admin" replace />
   );
@@ -193,6 +203,10 @@ function App() {
                 element={<Holidays />}
               />
               <Route path="/admin/office-policy" element={<OfficePolicy />} />
+              <Route
+                path="/admin/office-location"
+                element={<OfficeLocationRoute />}
+              />
               <Route path="/admin/meetings" element={<MeetingsRoute />} />
               <Route
                 path="/admin/holidays-policy"

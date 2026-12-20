@@ -118,6 +118,14 @@ export interface OfficePolicy {
   updatedAt: string;
 }
 
+export interface OfficeLocation {
+  _id: string;
+  tenantId: string;
+  lat: number;
+  lng: number;
+  updatedAt: string;
+}
+
 export interface SalaryStructure {
   _id: string;
   employeeId: string;
@@ -191,6 +199,9 @@ export interface AttendanceRecord {
 export interface TodayAttendanceData {
   record: AttendanceRecord | null;
   attendanceLocked: boolean;
+  officeLocationRequired: boolean;
+  officeLocationRadiusMeters: number;
+  officeLocation: GeoLocation | null;
   nonWorkingDay: {
     type: "SUNDAY" | "HOLIDAY";
     name: string;

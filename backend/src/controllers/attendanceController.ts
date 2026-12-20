@@ -1,9 +1,11 @@
 import mongoose from "mongoose";
 import AttendanceRecord from "../models/AttendanceRecord";
 import Employee from "../models/Employee";
+import OfficeLocation from "../models/OfficeLocation";
 import PayrollRun from "../models/PayrollRun";
 import * as attendanceService from "../services/attendanceService";
 import * as attendanceAdminService from "../services/attendanceAdminService";
+import { assertOfficeGeofence } from "../services/officeLocationService";
 import {
   deleteAttendanceFaceImages,
   getAttendanceFaceImageUrl,
@@ -33,44 +35,14 @@ import {
   assertAttendancePeriodIsEditable,
   isAttendancePeriodLocked,
 } from "../services/attendanceLockService";
-import { getNonWorkingDay } from "../utils/nonWorkingDay";
-
-const readLocation = (value) => {
-  let location = value;
-  if (typeof location === "string") {
-    try {
-      location = JSON.parse(location);
-    } catch {
-      throw { statusCode: 400, message: "A valid GPS location is required" };
-    }
-  }
-  if (
-    !location ||
-    typeof location !== "object" ||
-    !Number.isFinite(location.lat) ||
-    !Number.isFinite(location.lng) ||
-    location.lat < -90 ||
-    location.lat > 90 ||
-    location.lng < -180 ||
-    location.lng > 180
-  ) {
-    throw { statusCode: 400, message: "A valid GPS location is required" };
-  }
-  if (
-    location.accuracy !== undefined &&
-    (!Number.isFinite(location.accuracy) || location.accuracy < 0)
-  ) {
-    throw {
-      statusCode: 400,
-      message: "GPS accuracy must be a non-negative number",
-    };
-  }
-  return {
-    lat: location.lat,
-    lng: location.lng,
-    ...(location.accuracy !== undefined && { accuracy: location.accuracy }),
-  };
-};
+import {
+  assertPunchAllowed,
+  getNonWorkingDay,
+} from "../utils/nonWorkingDay";
+import {
+  OFFICE_GEOFENCE_RADIUS_METERS,
+  readGeoLocation,
+} from "../utils/officeLocationRules";
 
 const requireOwnEmployeeAttendance = (req, employeeId) => {
   if (req.user.role === "admin" || req.user.role === "hr") return;
@@ -354,6 +326,12 @@ export const getTodayAttendanceRecord = async (req, res) => {
     today,
   );
   const nonWorkingDay = await getNonWorkingDay(req.user.tenantId, today);
+  const officeLocation = await OfficeLocation.findOne({
+    tenantId: req.user.tenantId,
+  })
+    .select("lat lng")
+    .lean();
+  const officeLocationRequired = Boolean(officeLocation);
   res.set("Cache-Control", "private, no-store");
   res
     .status(200)
@@ -362,6 +340,11 @@ export const getTodayAttendanceRecord = async (req, res) => {
       data: record,
       attendanceLocked,
       nonWorkingDay,
+      officeLocationRequired,
+      officeLocationRadiusMeters: OFFICE_GEOFENCE_RADIUS_METERS,
+      officeLocation: officeLocation
+        ? { lat: officeLocation.lat, lng: officeLocation.lng }
+        : null,
     });
 };
 
@@ -548,7 +531,9 @@ export const punchIn = async (req, res) => {
       _id: employeeId,
       tenantId: req.user.tenantId,
     }).select("attendanceMode");
-    if (employee?.attendanceMode === "FACE_WITH_LOCATION") {
+    const locationTrackingEnabled =
+      employee?.attendanceMode === "FACE_WITH_LOCATION";
+    if (locationTrackingEnabled) {
       if (
         req.body?.locationConsent !== true &&
         req.body?.locationConsent !== "true"
@@ -558,9 +543,11 @@ export const punchIn = async (req, res) => {
           message: "Confirm location consent before recording attendance",
         };
       }
-      location = readLocation(location);
+      location = readGeoLocation(location);
       locationConsentAt = new Date();
     }
+    await assertOfficeGeofence(req.user.tenantId, location ?? req.body?.location);
+    if (!locationTrackingEnabled) location = undefined;
   }
   const record = await attendanceService.punchIn(
     req.user.tenantId,
@@ -603,7 +590,7 @@ export const punchOut = async (req, res) => {
           message: "Confirm location consent before recording attendance",
         };
       }
-      location = readLocation(location);
+      location = readGeoLocation(location);
       locationConsentAt = new Date();
     }
   }
@@ -651,7 +638,7 @@ export const punchWithFace = async (req, res) => {
         message: "Confirm location consent before using face attendance",
       };
     }
-    location = readLocation(req.body?.location);
+    location = readGeoLocation(req.body?.location);
     locationConsentAt = new Date();
   }
 
@@ -707,6 +694,12 @@ export const punchWithFace = async (req, res) => {
       statusCode: 409,
       message: "Attendance is already complete for today",
     };
+  }
+  if (!existing?.punchInTime) {
+    await assertOfficeGeofence(
+      req.user.tenantId,
+      location ?? req.body?.location,
+    );
   }
 
   const faceImagePath = await uploadAttendanceFaceImage(
@@ -801,7 +794,7 @@ export const punchWithSelfie = async (req, res) => {
         message: "Confirm location consent before recording attendance",
       };
     }
-    location = readLocation(req.body.location);
+    location = readGeoLocation(req.body.location);
     locationConsentAt = new Date();
   }
 
@@ -816,6 +809,12 @@ export const punchWithSelfie = async (req, res) => {
       statusCode: 409,
       message: "Attendance is already complete for today",
     };
+  }
+  if (!existing?.punchInTime) {
+    await assertOfficeGeofence(
+      req.user.tenantId,
+      location ?? req.body?.location,
+    );
   }
 
   const imagePath = await uploadAttendanceFaceImage(
@@ -878,6 +877,7 @@ export const createFaceAttendanceChallenge = async (req, res) => {
   if (!employee) {
     throw { statusCode: 404, message: "Active employee profile not found" };
   }
+  await assertPunchAllowed(req.user.tenantId, getIndiaBusinessDate());
   const challenge = await issueFaceChallenge(
     req.user.tenantId,
     employee._id.toString(),
@@ -900,6 +900,7 @@ export const guideFaceAttendance = async (req, res) => {
       message: "Confirm consent before using face attendance",
     };
   }
+  await assertPunchAllowed(req.user.tenantId, getIndiaBusinessDate());
   const frame = req.file;
   if (
     !frame ||
@@ -965,7 +966,7 @@ export const recordAttendanceLocation = async (req, res) => {
       message: "Location can only be recorded during an active attendance shift",
     };
   }
-  const location = readLocation(req.body?.location);
+  const location = readGeoLocation(req.body?.location);
   const capturedAt = req.body?.capturedAt
     ? new Date(req.body.capturedAt)
     : new Date();

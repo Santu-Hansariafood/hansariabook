@@ -110,6 +110,12 @@ export const attendanceService = {
       record: (response.data ?? null) as AttendanceRecord | null,
       attendanceLocked: response.attendanceLocked,
       nonWorkingDay,
+      officeLocationRequired: response.officeLocationRequired === true,
+      officeLocationRadiusMeters:
+        typeof response.officeLocationRadiusMeters === "number"
+          ? response.officeLocationRadiusMeters
+          : 500,
+      officeLocation: response.officeLocation ?? null,
     };
   },
   update: async (
