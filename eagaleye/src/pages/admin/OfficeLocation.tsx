@@ -8,7 +8,7 @@ import { useToast } from "../../context/ToastContext";
 import { officeLocationService } from "../../services/officeLocationService";
 import { extractErrorMessage } from "../../utils/errorHandler";
 
-const OFFICE_GEOFENCE_RADIUS_METERS = 500;
+const OFFICE_GEOFENCE_RADIUS_METERS = 50;
 
 const OfficeLocation = () => {
   const { showToast } = useToast();

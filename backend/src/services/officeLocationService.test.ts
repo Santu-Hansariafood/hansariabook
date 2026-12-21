@@ -13,16 +13,16 @@ test("punch-in remains unrestricted until an office location is configured", asy
   );
 });
 
-test("punch-in is accepted inside and rejected outside the 500-meter office radius", async (t) => {
+test("punch-in is accepted inside and rejected outside the 50-meter office radius", async (t) => {
   t.mock.method(OfficeLocation, "findOne", () => ({
     lean: async () => ({ lat: 0, lng: 0 }),
   }));
 
   await assert.doesNotReject(() =>
-    assertOfficeGeofence("tenant-id", { lat: 0, lng: 0.00449 }),
+    assertOfficeGeofence("tenant-id", { lat: 0, lng: 0.00044 }),
   );
   await assert.rejects(
-    assertOfficeGeofence("tenant-id", { lat: 0, lng: 0.00451 }),
+    assertOfficeGeofence("tenant-id", { lat: 0, lng: 0.00046 }),
     (error: { statusCode?: number }) => error.statusCode === 403,
   );
 });

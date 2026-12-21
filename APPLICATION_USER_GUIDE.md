@@ -71,8 +71,8 @@ and available payslips. Use its shortcuts to reach common actions.
    company holidays.
 2. Read and confirm the selfie-attendance notice before opening the camera.
    If the company has configured an office location, use **Check office
-   location** and allow device location access. The selfie camera stays
-   disabled until your device is detected within 500 meters of that office.
+   location** and allow device    location access. The selfie camera stays
+   disabled until your device is detected within 50 meters of that office.
 3. If location tracking is enabled for your attendance mode, review and confirm
    its separate consent when asked. Location permission must also be allowed
    by the device.
@@ -273,7 +273,7 @@ Payroll register upload and HR account registration are administrator-only.
   holidays, office location, office policy, and meeting tools to maintain
   company information and communicate applicable rules. Set the office
   coordinates under **Office location**; employee punch-in is then restricted
-  to a 500-meter radius. Punch-out is not restricted by the office geofence.
+  to a 50-meter radius. Punch-out is not restricted by the office geofence.
 
 ## 6. Good practices and troubleshooting
 

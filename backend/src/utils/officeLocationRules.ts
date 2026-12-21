@@ -1,4 +1,4 @@
-export const OFFICE_GEOFENCE_RADIUS_METERS = 500;
+export const OFFICE_GEOFENCE_RADIUS_METERS = 50;
 
 export const readGeoLocation = (value) => {
   let location = value;
