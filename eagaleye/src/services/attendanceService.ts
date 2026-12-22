@@ -126,7 +126,7 @@ export const attendanceService = {
       officeLocationRadiusMeters:
         typeof response.officeLocationRadiusMeters === "number"
           ? response.officeLocationRadiusMeters
-          : 500,
+          : 50,
       officeLocation: response.officeLocation ?? null,
     };
   },

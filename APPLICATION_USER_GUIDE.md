@@ -70,9 +70,11 @@ and available payslips. Use its shortcuts to reach common actions.
    The **Scan** shortcut and punch actions are unavailable on Sundays and
    company holidays.
 2. Read and confirm the selfie-attendance notice before opening the camera.
-   If the company has configured an office location, use **Check office
-   location** and allow device    location access. The selfie camera stays
+   If the company has configured an office location, allow device location
+   access. Your location is checked automatically, and the selfie camera stays
    disabled until your device is detected within 50 meters of that office.
+   If you are outside the boundary, the page displays **Please reach your
+   office to punch in.**
 3. If location tracking is enabled for your attendance mode, review and confirm
    its separate consent when asked. Location permission must also be allowed
    by the device.

@@ -72,15 +72,18 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
   const cameraStreamRef = useRef<MediaStream | null>(null);
   const attendanceSignatureRef = useRef<string | null>(null);
   const attendanceRefreshInProgressRef = useRef(false);
+  const officeLocationCheckInProgressRef = useRef(false);
   const [record, setRecord] = useState<AttendanceRecord | null>(null);
   const [isAttendanceLocked, setIsAttendanceLocked] = useState(false);
   const [nonWorkingDay, setNonWorkingDay] =
     useState<TodayAttendanceData["nonWorkingDay"]>(null);
   const [officeLocationRequired, setOfficeLocationRequired] = useState(false);
   const [officeLocationRadiusMeters, setOfficeLocationRadiusMeters] =
-    useState(500);
+    useState(50);
   const [officeLocation, setOfficeLocation] =
     useState<TodayAttendanceData["officeLocation"]>(null);
+  const officeLatitude = officeLocation?.lat;
+  const officeLongitude = officeLocation?.lng;
   const [insideOfficeGeofence, setInsideOfficeGeofence] = useState<
     boolean | null
   >(null);
@@ -224,12 +227,15 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
     if (isAttendanceLocked || nonWorkingDay) stopCamera();
   }, [isAttendanceLocked, nonWorkingDay, stopCamera]);
 
-  const checkOfficeLocation = async () => {
+  const checkOfficeLocation = useCallback(async () => {
+    if (officeLocationCheckInProgressRef.current) return false;
+    officeLocationCheckInProgressRef.current = true;
     if (!officeLocation) {
       setInsideOfficeGeofence(false);
       setOfficeLocationMessage(
         "The office location is unavailable. Contact your administrator.",
       );
+      officeLocationCheckInProgressRef.current = false;
       return false;
     }
 
@@ -244,7 +250,7 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
       setOfficeLocationMessage(
         isInside
           ? `You're within ${officeLocationRadiusMeters} meters of the office.`
-          : `You're about ${Math.ceil(distance)} meters away. Move within ${officeLocationRadiusMeters} meters to enable the camera.`,
+          : "Please reach your office to punch in.",
       );
       return isInside;
     } catch (locationError) {
@@ -252,9 +258,79 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
       setOfficeLocationMessage(extractErrorMessage(locationError));
       return false;
     } finally {
+      officeLocationCheckInProgressRef.current = false;
       setIsCheckingOfficeLocation(false);
     }
-  };
+  }, [officeLocation, officeLocationRadiusMeters]);
+
+  useEffect(() => {
+    if (
+      isLoading ||
+      !officeLocationRequired ||
+      record?.punchInTime ||
+      record?.punchOutTime
+    ) {
+      return;
+    }
+    if (officeLatitude === undefined || officeLongitude === undefined) {
+      setInsideOfficeGeofence(false);
+      setOfficeLocationMessage(
+        "The office location is unavailable. Contact your administrator.",
+      );
+      return;
+    }
+    if (!navigator.geolocation) {
+      setInsideOfficeGeofence(false);
+      setOfficeLocationMessage(
+        "Location services are unavailable on this device.",
+      );
+      return;
+    }
+
+    let isCurrent = true;
+    setIsCheckingOfficeLocation(true);
+    setOfficeLocationMessage("Checking your location...");
+    const watchId = navigator.geolocation.watchPosition(
+      ({ coords }) => {
+        if (!isCurrent) return;
+        const distance = getDistanceInMeters(
+          { lat: coords.latitude, lng: coords.longitude },
+          { lat: officeLatitude, lng: officeLongitude },
+        );
+        const isInside = distance <= officeLocationRadiusMeters;
+        setInsideOfficeGeofence(isInside);
+        setOfficeLocationMessage(
+          isInside
+            ? `You're within ${officeLocationRadiusMeters} meters of the office.`
+            : "Please reach your office to punch in.",
+        );
+        setIsCheckingOfficeLocation(false);
+      },
+      (locationError) => {
+        if (!isCurrent) return;
+        setInsideOfficeGeofence(false);
+        setOfficeLocationMessage(
+          locationError.code === locationError.PERMISSION_DENIED
+            ? "Location permission was denied. Allow location access to check your distance from the office."
+            : "Unable to get your current location. Check device location services and try again.",
+        );
+        setIsCheckingOfficeLocation(false);
+      },
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 },
+    );
+    return () => {
+      isCurrent = false;
+      navigator.geolocation.clearWatch(watchId);
+    };
+  }, [
+    isLoading,
+    officeLatitude,
+    officeLongitude,
+    officeLocationRequired,
+    officeLocationRadiusMeters,
+    record?.punchInTime,
+    record?.punchOutTime,
+  ]);
 
   const performManualPunch = async () => {
     if (
@@ -563,27 +639,14 @@ const PunchInOut = ({ employeeId, allowFace = true }: PunchInOutProps) => {
           <div className="space-y-3 rounded-xl bg-secondary-50 px-4 py-3 text-sm text-secondary-800 dark:bg-secondary-500/10 dark:text-secondary-200">
             <p>
               Punch-in is available only within {officeLocationRadiusMeters}{" "}
-              meters of the office. The camera stays disabled until your
-              location is checked inside this area. This proximity check is not
-              saved as attendance location.
+              meters of the office. Your location is checked automatically.
+              This proximity check is not saved as attendance location.
             </p>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => void checkOfficeLocation()}
-              isLoading={isCheckingOfficeLocation}
-              disabled={
-                isLoading ||
-                isAttendanceLocked ||
-                Boolean(nonWorkingDay) ||
-                Boolean(cameraStream)
-              }
-            >
-              Check office location
-            </Button>
-            {officeLocationMessage && (
-              <p role="status">{officeLocationMessage}</p>
-            )}
+            <p role="status">
+              {isCheckingOfficeLocation
+                ? "Checking your location..."
+                : officeLocationMessage}
+            </p>
           </div>
         )}
         {isAttendanceLocked && (
